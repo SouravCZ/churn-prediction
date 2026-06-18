@@ -12,7 +12,9 @@ def clean_data(df):
     # Drop the 11 rows with NaN TotalCharges
     df.dropna(subset=['TotalCharges'], inplace=True)
     
-    # Encode Churn to binary
+   
+    # Encode Churn to binary (only if present — not available during prediction)
+    if 'Churn' in df.columns:
     df['Churn'] = df['Churn'].map({'Yes': 1, 'No': 0})
     
     # Consolidate "No internet service" and "No phone service" to "No"
