@@ -1,16 +1,435 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Churn Risk Dashboard</title><script src="https://cdn.jsdelivr.net/npm/chart.js"></script><style>
-:root{--bg:#08111f;--panel:#121e31;--text:#e8f0ff;--muted:#9dafc9;--blue:#4f9cff;--red:#ff6377;--green:#36c98a}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px system-ui,sans-serif}main{max-width:1200px;margin:auto;padding:30px 18px}h1{margin:0}.lead,label,.risk,#suggestions{color:var(--muted)}.grid{display:grid;grid-template-columns:390px 1fr;gap:20px}.panel{padding:20px;border:1px solid #263b58;border-radius:14px;background:var(--panel)}form{display:grid;grid-template-columns:1fr 1fr;gap:10px}label{display:grid;gap:4px;font-size:12px}input,select,button{padding:9px;border-radius:8px;border:1px solid #38506f;background:#0b1627;color:var(--text)}button{grid-column:span 2;background:var(--blue);border:0;font-weight:700;cursor:pointer}.results{display:grid;gap:20px}.summary{display:flex;gap:36px;align-items:center}.score{font-size:40px;font-weight:800}.high{color:var(--red)}.low{color:var(--green)}.chart{height:280px}#error{grid-column:span 2;color:var(--red);margin:0}@media(max-width:800px){.grid{grid-template-columns:1fr}}</style></head>
-<body><main><h1>Customer Churn Prediction</h1><p class="lead">Assess churn risk and the factors influencing it.</p><div class="grid">
-<section class="panel"><h2>Customer profile</h2><form id="form">
-<label>Tenure (months)<input name="tenure" type="number" min="0" max="72" value="12" required></label><label>Monthly charges<input name="MonthlyCharges" type="number" min="0" step=".01" value="75" required></label><label>Total charges<input name="TotalCharges" type="number" min="0" step=".01" value="900" required></label><label>Senior citizen<select name="SeniorCitizen"><option value="0">No</option><option value="1">Yes</option></select></label>
-<label>Gender<select name="gender"><option>Female</option><option>Male</option></select></label><label>Partner<select name="Partner"><option>No</option><option>Yes</option></select></label><label>Dependents<select name="Dependents"><option>No</option><option>Yes</option></select></label><label>Phone service<select name="PhoneService"><option>Yes</option><option>No</option></select></label>
-<label>Multiple lines<select name="MultipleLines"><option>No</option><option>Yes</option><option>No phone service</option></select></label><label>Internet service<select name="InternetService"><option>Fiber optic</option><option>DSL</option><option>No</option></select></label><label>Online security<select name="OnlineSecurity"><option>No</option><option>Yes</option><option>No internet service</option></select></label><label>Online backup<select name="OnlineBackup"><option>No</option><option>Yes</option><option>No internet service</option></select></label>
-<label>Device protection<select name="DeviceProtection"><option>No</option><option>Yes</option><option>No internet service</option></select></label><label>Tech support<select name="TechSupport"><option>No</option><option>Yes</option><option>No internet service</option></select></label><label>Streaming TV<select name="StreamingTV"><option>No</option><option>Yes</option><option>No internet service</option></select></label><label>Streaming movies<select name="StreamingMovies"><option>No</option><option>Yes</option><option>No internet service</option></select></label>
-<label>Contract<select name="Contract"><option>Month-to-month</option><option>One year</option><option>Two year</option></select></label><label>Paperless billing<select name="PaperlessBilling"><option>Yes</option><option>No</option></select></label><label>Payment method<select name="PaymentMethod"><option>Electronic check</option><option>Mailed check</option><option>Bank transfer (automatic)</option><option>Credit card (automatic)</option></select></label><p id="error"></p><button>Analyze churn risk</button></form></section>
-<section class="results"><div class="panel summary"><div><div class="risk">Churn risk score</div><div id="score" class="score">—</div></div><div><div class="risk">Risk level</div><strong id="risk">—</strong></div></div><div class="panel"><h2>Top SHAP factors</h2><div class="chart"><canvas id="chart"></canvas></div></div><div class="panel"><h2>Retention suggestions</h2><ul id="suggestions"><li>Submit a customer profile to generate recommendations.</li></ul></div></section>
-</div></main><script>
-let chart;const pretty=x=>({is_month_to_month:'Month-to-month contract',charges_per_tenure:'Charges per tenure',num_services:'Number of services'}[x]||x.replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase()));
-function draw(items){chart?.destroy();chart=new Chart(document.querySelector('#chart'),{type:'bar',data:{labels:items.map(x=>pretty(x.feature)),datasets:[{data:items.map(x=>x.shap_value),backgroundColor:items.map(x=>x.shap_value>=0?'#ff6377':'#36c98a')}]},options:{maintainAspectRatio:false,indexAxis:'y',plugins:{legend:{display:false}},scales:{x:{title:{display:true,text:'SHAP impact on churn risk'}},y:{grid:{display:false}}}}})}
-document.querySelector('#form').addEventListener('submit',async e=>{e.preventDefault();const error=document.querySelector('#error');error.textContent='';const data=Object.fromEntries(new FormData(e.currentTarget));['tenure','MonthlyCharges','TotalCharges','SeniorCitizen'].forEach(k=>data[k]=Number(data[k]));try{const res=await fetch('/predict',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}),out=await res.json();if(!res.ok)throw Error(out.error||'Prediction failed.');document.querySelector('#score').textContent=(out.churn_probability*100).toFixed(1)+'%';const risk=document.querySelector('#risk');risk.textContent=out.churn_risk;risk.className=out.churn_risk.toLowerCase();draw(out.top_reasons);document.querySelector('#suggestions').innerHTML=out.top_reasons.map(x=>`<li>${x.shap_value>0?'Address':'Maintain'} ${pretty(x.feature).toLowerCase()} — it is ${x.shap_value>0?'increasing':'reducing'} predicted churn risk.</li>`).join('')}catch(err){error.textContent=err.message}});
-</script></body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>RetainIQ | Churn Intelligence</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=DM+Mono:wght@500&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root{
+      --ink:#0f172a;--ink-soft:#334155;--muted:#64748b;--faint:#94a3b8;
+      --surface:#ffffff;--canvas:#f1f5f9;--canvas-2:#e2e8f0;--line:#e2e8f0;
+      --brand:#4f46e5;--brand-2:#7c3aed;--brand-soft:#eef2ff;--brand-ink:#4338ca;
+      --navy:#0b1220;--navy-2:#111c33;
+      --danger:#e11d48;--danger-soft:#ffe4e6;--success:#059669;--success-soft:#d1fae5;
+      --warning:#d97706;--warning-soft:#fef3c7;
+      --radius:14px;--radius-sm:9px;
+      --shadow-sm:0 1px 2px rgba(15,23,42,.05);
+      --shadow-md:0 4px 12px rgba(15,23,42,.06),0 1px 3px rgba(15,23,42,.08);
+      --shadow-lg:0 18px 40px rgba(15,23,42,.10),0 4px 12px rgba(15,23,42,.06);
+    }
+    *{box-sizing:border-box}
+    html{scroll-behavior:smooth}
+    body{margin:0;background:var(--canvas);color:var(--ink);font:14px/1.55 "Inter",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+    button,input,select{font:inherit}
+    ::selection{background:var(--brand-soft)}
+
+    /* ---------- topbar ---------- */
+    .topbar{position:sticky;top:0;z-index:50;background:rgba(11,18,32,.92);backdrop-filter:blur(10px);border-bottom:1px solid rgba(255,255,255,.06)}
+    .topbar__inner{max-width:1220px;margin:auto;min-height:62px;padding:0 28px;display:flex;align-items:center;justify-content:space-between}
+    .brand{display:flex;gap:11px;align-items:center;font-weight:700;font-size:16px;letter-spacing:-.2px;color:#fff;text-decoration:none}
+    .brand-mark{display:grid;place-items:center;width:30px;height:30px;border-radius:9px;background:linear-gradient(135deg,#6366f1,#a855f7);box-shadow:0 4px 12px rgba(124,58,237,.45);font-size:15px;font-weight:800}
+    .topbar__tag{color:#94a3b8;font-size:12.5px;display:flex;align-items:center;gap:8px}
+    .topbar__tag::before{content:"";width:7px;height:7px;border-radius:50%;background:#34d399;box-shadow:0 0 0 3px rgba(52,211,153,.18)}
+
+    /* ---------- layout ---------- */
+    main{max-width:1220px;margin:auto;padding:40px 28px 56px}
+    .hero{margin:8px 0 30px;display:grid;grid-template-columns:1fr auto;gap:24px;align-items:end}
+    .eyebrow{margin:0 0 10px;color:var(--brand-ink);font-size:11.5px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;display:flex;align-items:center;gap:8px}
+    .eyebrow::before{content:"";width:18px;height:2px;border-radius:2px;background:linear-gradient(90deg,var(--brand),var(--brand-2))}
+    .page-title{margin:0;font-size:clamp(26px,3.4vw,34px);letter-spacing:-1px;line-height:1.15;font-weight:800;color:var(--ink)}
+    .page-title em{font-style:normal;background:linear-gradient(90deg,var(--brand),var(--brand-2));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+    .intro{margin:12px 0 0;max-width:600px;color:var(--muted);font-size:15px}
+    .hero-meta{display:grid;gap:10px;min-width:230px}
+    .hero-stat{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:13px 16px;box-shadow:var(--shadow-sm)}
+    .hero-stat b{display:block;font-size:13px}
+    .hero-stat span{color:var(--muted);font-size:12px}
+
+    .workspace{display:grid;grid-template-columns:minmax(360px,430px) minmax(0,1fr);gap:26px;align-items:start}
+
+    /* ---------- cards ---------- */
+    .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow-sm)}
+    .form-card{padding:26px;position:relative;overflow:hidden}
+    .form-card::before{content:"";position:absolute;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,var(--brand),var(--brand-2))}
+    .card-title{margin:0;font-size:17px;letter-spacing:-.3px;font-weight:700}
+    .card-subtitle{margin:6px 0 24px;color:var(--muted);font-size:13px}
+
+    /* ---------- form ---------- */
+    form{display:grid;gap:22px}
+    .form-section{border:0;margin:0;padding:0}
+    .form-section+.form-section{padding-top:20px;border-top:1px dashed var(--line)}
+    legend{padding:0;margin-bottom:14px;font-size:11px;color:var(--muted);font-weight:700;letter-spacing:.09em;text-transform:uppercase;display:flex;align-items:center;gap:8px}
+    legend svg{opacity:.7}
+    .fields{display:grid;grid-template-columns:1fr 1fr;gap:13px 12px}
+    .field{display:grid;gap:6px;color:var(--ink-soft);font-size:12px;font-weight:600}
+    .field.wide{grid-column:span 2}
+    .field small{color:var(--faint);font-weight:500}
+    input,select{width:100%;height:40px;padding:0 12px;border:1px solid var(--line);border-radius:var(--radius-sm);background:#fcfdff;color:var(--ink);font-size:13.5px;font-weight:500;outline:none;transition:border .15s,box-shadow .15s,background .15s}
+    input:hover,select:hover{border-color:#cbd5e1}
+    input:focus,select:focus{border-color:var(--brand);background:#fff;box-shadow:0 0 0 3px rgba(79,70,229,.12)}
+    input[type=number]{font-variant-numeric:tabular-nums}
+    select{appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 11px center;padding-right:32px;cursor:pointer}
+    .field-number{position:relative}
+    .field-number input{padding-right:44px}
+    .field-number .unit{position:absolute;right:11px;top:50%;transform:translateY(-50%);color:var(--faint);font-size:11px;font-weight:600;pointer-events:none}
+    .button{height:46px;border:0;border-radius:var(--radius-sm);background:linear-gradient(135deg,var(--brand),var(--brand-2));color:#fff;font:700 14px inherit;cursor:pointer;box-shadow:0 8px 18px rgba(79,70,229,.32);transition:transform .15s,box-shadow .15s,filter .15s;display:inline-flex;align-items:center;justify-content:center;gap:9px}
+    .button:hover{filter:brightness(1.06);box-shadow:0 10px 22px rgba(79,70,229,.38)}
+    .button:active{transform:translateY(1px)}
+    .button:disabled{cursor:wait;filter:saturate(.4);opacity:.75}
+    .button .spinner{display:none;width:15px;height:15px;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:spin .7s linear infinite}
+    .button.loading .spinner{display:block}
+    .button.loading .btn-label::after{content:"…"}
+    @keyframes spin{to{transform:rotate(360deg)}}
+    .error{display:none;margin:0;padding:11px 13px;border-radius:var(--radius-sm);background:var(--danger-soft);color:#be123c;font-size:12.5px;font-weight:500;border:1px solid #fecdd3}
+    .error.show{display:block}
+    .form-foot{display:flex;align-items:center;justify-content:space-between;gap:14px}
+    .form-foot .button{flex:1}
+
+    /* ---------- results ---------- */
+    .results{display:grid;gap:20px}
+    .score-card{padding:26px;min-height:186px;background:radial-gradient(120% 160% at 12% -20%,#1c2b52 0%,#0b1220 55%);border-color:rgba(255,255,255,.06);color:#fff;position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between}
+    .score-card::after{content:"";position:absolute;width:300px;height:300px;right:-110px;top:-140px;border:46px solid rgba(129,140,248,.14);border-radius:50%}
+    .score-card::before{content:"";position:absolute;width:140px;height:140px;left:-60px;bottom:-70px;border:24px solid rgba(168,85,247,.10);border-radius:50%}
+    .score-top{display:flex;align-items:center;justify-content:space-between;position:relative;z-index:1}
+    .score-label{margin:0;color:#a5b4fc;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+    .score-body{display:flex;align-items:center;gap:22px;position:relative;z-index:1}
+    .score-value{font-size:56px;line-height:1;font-weight:800;letter-spacing:-2.5px;font-variant-numeric:tabular-nums}
+    .score-value .pct{font-size:26px;letter-spacing:-1px;font-weight:700;color:#c7d2fe}
+    .score-notes{display:grid;gap:4px}
+    .risk-badge{display:inline-flex;align-items:center;gap:7px;padding:6px 13px;border-radius:999px;font-size:12px;font-weight:700;border:1px solid rgba(255,255,255,.18)}
+    .risk-badge::before{content:"";width:7px;height:7px;border-radius:50%}
+    .risk-badge.high{color:#fecdd3;background:rgba(225,29,72,.22)}
+    .risk-badge.high::before{background:#fb7185}
+    .risk-badge.low{color:#a7f3d0;background:rgba(5,150,105,.22)}
+    .risk-badge.low::before{background:#34d399}
+    .risk-badge.wait{color:#cbd5e1;background:rgba(148,163,184,.16)}
+    .risk-badge.wait::before{background:#94a3b8}
+    .score-caption{margin:0;color:#94a3b8;font-size:12px}
+    .score-caption strong{color:#e2e8f0;font-weight:600}
+
+    .metrics{display:grid;grid-template-columns:repeat(2,1fr);gap:20px}
+    .metric-card,.chart-card,.suggestion-card{padding:22px}
+    .metric-card{display:flex;flex-direction:column;gap:10px}
+    .metric-icon{width:34px;height:34px;border-radius:9px;display:grid;place-items:center}
+    .metric-icon.amber{background:#fff7ed;color:#ea580c}
+    .metric-icon.indigo{background:var(--brand-soft);color:var(--brand-ink)}
+    .metric-label{color:var(--muted);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.07em}
+    .metric-value{display:block;margin-top:2px;font-size:22px;font-weight:800;letter-spacing:-.4px;font-variant-numeric:tabular-nums}
+    .metric-caption{margin:0;color:var(--faint);font-size:12px}
+    .chart-card{min-height:336px}
+    .card-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:18px}
+    .card-heading h2{margin:0;font-size:15px;letter-spacing:-.2px;font-weight:700}
+    .card-heading p{margin:3px 0 0;color:var(--muted);font-size:12px}
+    .chart{height:250px;position:relative}
+    .chart-empty{position:absolute;inset:0;display:grid;place-items:center;color:var(--faint);font-size:13px;pointer-events:none;text-align:center}
+    .chart canvas{display:block}
+
+    .suggestions{margin:0;padding:0;list-style:none;display:grid;gap:10px}
+    .suggestions li{display:flex;gap:12px;align-items:flex-start;padding:12px 13px;border-radius:10px;background:#f8fafc;border:1px solid var(--line);color:var(--ink-soft);font-size:13px;line-height:1.5}
+    .suggestions li.empty{justify-content:center;padding:24px 14px;background:transparent;border-style:dashed;color:var(--faint)}
+    .suggestion-icon{flex:none;width:30px;height:30px;border-radius:8px;display:grid;place-items:center;font-weight:700;font-size:14px;margin-top:1px}
+    .suggestion-icon.risk{background:var(--danger-soft);color:#be123c}
+    .suggestion-icon.keep{background:var(--success-soft);color:#047857}
+    .suggestions strong{display:block;color:var(--ink);font-weight:600;font-size:12.5px;margin-bottom:1px}
+    .suggestions p{margin:0}
+
+    .footer-note{margin:26px 0 0;color:var(--faint);font-size:12px;text-align:right;display:flex;align-items:center;justify-content:flex-end;gap:8px}
+    .footer-note svg{opacity:.6}
+
+    /* ---------- responsive ---------- */
+    @media(max-width:980px){
+      .workspace{grid-template-columns:1fr}
+      .hero{grid-template-columns:1fr}
+      .hero-meta{min-width:0}
+      .form-card{max-width:none}
+      .metrics{grid-template-columns:repeat(2,1fr)}
+      .score-card,.chart-card,.suggestion-card{grid-column:span 2}
+    }
+    @media(max-width:560px){
+      .topbar__inner,main{padding-left:18px;padding-right:18px}
+      .topbar__tag{display:none}
+      main{padding-top:28px}
+      .fields,.metrics,.results{grid-template-columns:1fr}
+      .field.wide,.score-card,.chart-card,.suggestion-card{grid-column:span 1}
+      .form-card{padding:20px}
+      .score-value{font-size:48px}
+      .score-body{flex-direction:column;align-items:flex-start;gap:14px}
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar__inner">
+      <a class="brand" href="/"><span class="brand-mark">↗</span>RetainIQ</a>
+      <div class="topbar__tag">Customer intelligence workspace</div>
+    </div>
+  </header>
+
+  <main>
+    <div class="hero">
+      <div>
+        <p class="eyebrow">Churn intelligence</p>
+        <h1 class="page-title">Understand customer risk <em>before they leave.</em></h1>
+        <p class="intro">Build a customer profile to estimate churn probability and surface the factors driving their risk, so your team can act early.</p>
+      </div>
+      <div class="hero-meta">
+        <div class="hero-stat"><b>Gradient boosting model</b><span>Random forest · 5 key drivers</span></div>
+        <div class="hero-stat"><b>Explainable predictions</b><span>SHAP factor analysis on every score</span></div>
+      </div>
+    </div>
+
+    <div class="workspace">
+      <section class="card form-card">
+        <h2 class="card-title">Customer profile</h2>
+        <p class="card-subtitle">Enter the customer's account and service details.</p>
+        <form id="form" novalidate>
+          <fieldset class="form-section">
+            <legend>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 5-6"/></svg>
+              Account details
+            </legend>
+            <div class="fields">
+              <label class="field">Tenure
+                <span class="field-number"><input name="tenure" type="number" min="0" max="72" value="12" required><span class="unit">mo</span></span>
+              </label>
+              <label class="field">Monthly charges
+                <span class="field-number"><input name="MonthlyCharges" type="number" min="0" step=".01" value="75" required><span class="unit">USD</span></span>
+              </label>
+              <label class="field">Total charges
+                <span class="field-number"><input name="TotalCharges" type="number" min="0" step=".01" value="900" required><span class="unit">USD</span></span>
+              </label>
+              <label class="field">Contract <select name="Contract"><option>Month-to-month</option><option>One year</option><option>Two year</option></select></label>
+              <label class="field">Paperless billing <select name="PaperlessBilling"><option>Yes</option><option>No</option></select></label>
+              <label class="field">Payment method <select name="PaymentMethod"><option>Electronic check</option><option>Mailed check</option><option>Bank transfer (automatic)</option><option>Credit card (automatic)</option></select></label>
+            </div>
+          </fieldset>
+
+          <fieldset class="form-section">
+            <legend>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+              Customer details
+            </legend>
+            <div class="fields">
+              <label class="field">Gender <select name="gender"><option>Female</option><option>Male</option></select></label>
+              <label class="field">Senior citizen <select name="SeniorCitizen"><option value="0">No</option><option value="1">Yes</option></select></label>
+              <label class="field">Partner <select name="Partner"><option>No</option><option>Yes</option></select></label>
+              <label class="field">Dependents <select name="Dependents"><option>No</option><option>Yes</option></select></label>
+            </div>
+          </fieldset>
+
+          <fieldset class="form-section">
+            <legend>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 12h4"/></svg>
+              Services
+            </legend>
+            <div class="fields">
+              <label class="field">Phone service <select name="PhoneService"><option>Yes</option><option>No</option></select></label>
+              <label class="field">Multiple lines <select name="MultipleLines"><option>No</option><option>Yes</option><option>No phone service</option></select></label>
+              <label class="field">Internet service <select name="InternetService"><option>Fiber optic</option><option>DSL</option><option>No</option></select></label>
+              <label class="field">Online security <select name="OnlineSecurity"><option>No</option><option>Yes</option><option>No internet service</option></select></label>
+              <label class="field">Online backup <select name="OnlineBackup"><option>No</option><option>Yes</option><option>No internet service</option></select></label>
+              <label class="field">Device protection <select name="DeviceProtection"><option>No</option><option>Yes</option><option>No internet service</option></select></label>
+              <label class="field">Tech support <select name="TechSupport"><option>No</option><option>Yes</option><option>No internet service</option></select></label>
+              <label class="field">Streaming TV <select name="StreamingTV"><option>No</option><option>Yes</option><option>No internet service</option></select></label>
+              <label class="field wide">Streaming movies <select name="StreamingMovies"><option>No</option><option>Yes</option><option>No internet service</option></select></label>
+            </div>
+          </fieldset>
+
+          <p id="error" class="error" role="alert"></p>
+          <div class="form-foot">
+            <button class="button" id="submit" type="submit">
+              <span class="spinner"></span><span class="btn-label">Analyze churn risk</span>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <section class="results" aria-live="polite">
+        <article class="card score-card">
+          <div class="score-top"><p class="score-label">Predicted churn probability</p><span id="risk" class="risk-badge wait">Awaiting profile</span></div>
+          <div class="score-body">
+            <div id="score" class="score-value">—</div>
+            <div class="score-notes">
+              <p id="risk-text" class="score-caption"><strong>Risk classification</strong></p>
+              <p class="score-caption">Probability that this customer churns in the next billing cycle.</p>
+            </div>
+          </div>
+        </article>
+
+        <div class="metrics">
+          <article class="card metric-card">
+            <span class="metric-icon amber">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/></svg>
+            </span>
+            <span class="metric-label">Risk classification</span>
+            <strong id="risk-text-2" class="metric-value">Not assessed</strong>
+            <p class="metric-caption">Based on the current customer profile</p>
+          </article>
+          <article class="card metric-card">
+            <span class="metric-icon indigo">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.4 1 2.3h6c0-.9.4-1.8 1-2.3A7 7 0 0 0 12 2Z"/></svg>
+            </span>
+            <span class="metric-label">Model insight</span>
+            <strong id="factor-count" class="metric-value">—</strong>
+            <p class="metric-caption">Key drivers shown below</p>
+          </article>
+        </div>
+
+        <article class="card chart-card">
+          <div class="card-heading">
+            <div><h2>Key churn drivers</h2><p>Factors ranked by their impact on predicted risk.</p></div>
+          </div>
+          <div class="chart"><div class="chart-empty">Submit a profile to see the factor analysis.</div><canvas id="chart"></canvas></div>
+        </article>
+
+        <article class="card suggestion-card">
+          <div class="card-heading">
+            <div><h2>Recommended actions</h2><p>Suggested next steps informed by the model.</p></div>
+          </div>
+          <ul id="suggestions" class="suggestions">
+            <li class="empty">Submit a customer profile to receive tailored retention suggestions.</li>
+          </ul>
+        </article>
+      </section>
+    </div>
+
+    <p class="footer-note">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+      Predictions are decision-support signals and should be used alongside customer context.
+    </p>
+  </main>
+
+  <script>
+    const pretty = x => ({
+      is_month_to_month: 'Month-to-month contract',
+      charges_per_tenure: 'Charges per tenure',
+      num_services: 'Number of services',
+    }[x] || x.replaceAll('_', ' ').replace(/\b\w/g, c => c.toUpperCase()));
+
+    let chart;
+
+    function draw(items) {
+      chart?.destroy();
+      chart = new Chart(document.querySelector('#chart'), {
+        type: 'bar',
+        data: {
+          labels: items.map(x => pretty(x.feature)),
+          datasets: [{
+            data: items.map(x => x.shap_value),
+            backgroundColor: items.map(x => x.shap_value >= 0 ? '#e11d48' : '#10b981'),
+            borderRadius: 6,
+            borderSkipped: false,
+            maxBarThickness: 26,
+          }],
+        },
+        options: {
+          maintainAspectRatio: false,
+          indexAxis: 'y',
+          animation: { duration: 600, easing: 'easeOutQuart' },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: '#0f172a',
+              titleColor: '#e2e8f0',
+              bodyColor: '#94a3b8',
+              padding: 10,
+              cornerRadius: 8,
+              displayColors: false,
+              callbacks: {
+                label: c => `${c.raw >= 0 ? '+' : ''}${c.raw.toFixed(3)} impact on churn risk`,
+              },
+            },
+          },
+          scales: {
+            x: {
+              grid: { color: '#eef2f7' },
+              border: { display: false },
+              title: { display: true, text: 'Impact on churn risk', color: '#94a3b8', font: { size: 11, weight: '600' } },
+              ticks: { color: '#94a3b8', font: { size: 11 } },
+            },
+            y: {
+              grid: { display: false },
+              border: { display: false },
+              ticks: { color: '#334155', font: { size: 12, weight: '600' } },
+            },
+          },
+        },
+      });
+    }
+
+    function resetSuggestionList() {
+      document.querySelector('#suggestions').innerHTML =
+        '<li class="empty">Submit a customer profile to receive tailored retention suggestions.</li>';
+    }
+
+    function setResults(out) {
+      const level = out.churn_risk.toLowerCase();
+      const pct = (out.churn_probability * 100).toFixed(1);
+
+      const scoreEl = document.querySelector('#score');
+      scoreEl.textContent = '';
+      scoreEl.innerHTML = `${pct}<span class="pct">%</span>`;
+
+      const risk = document.querySelector('#risk');
+      risk.textContent = `${out.churn_risk} risk`;
+      risk.className = `risk-badge ${level}`;
+
+      document.querySelector('#risk-text').innerHTML = `<strong>Risk classification · ${out.churn_risk}</strong>`;
+      const riskText2 = document.querySelector('#risk-text-2');
+      riskText2.textContent = `${out.churn_risk} risk`;
+      riskText2.style.color = level === 'high' ? 'var(--danger)' : 'var(--success)';
+
+      document.querySelector('#factor-count').textContent = `${out.top_reasons.length} factors`;
+
+      draw(out.top_reasons);
+
+      document.querySelector('.chart-empty').style.display = 'none';
+      document.querySelector('#suggestions').innerHTML = out.top_reasons.map(x => {
+        const increasing = x.shap_value > 0;
+        return `<li>
+          <span class="suggestion-icon ${increasing ? 'risk' : 'keep'}">${increasing ? '!' : '✓'}</span>
+          <div>
+            <strong>${increasing ? 'Address' : 'Maintain'} ${pretty(x.feature).toLowerCase()}.</strong>
+            <p>It is ${increasing ? 'increasing' : 'reducing'} predicted churn risk.</p>
+          </div>
+        </li>`;
+      }).join('');
+    }
+
+    document.querySelector('#form').addEventListener('submit', async e => {
+      e.preventDefault();
+      const error = document.querySelector('#error');
+      const button = document.querySelector('#submit');
+
+      error.textContent = '';
+      error.classList.remove('show');
+      button.disabled = true;
+      button.classList.add('loading');
+
+      const data = Object.fromEntries(new FormData(e.currentTarget));
+      ['tenure', 'MonthlyCharges', 'TotalCharges', 'SeniorCitizen'].forEach(k => data[k] = Number(data[k]));
+
+      try {
+        const res = await fetch('/predict', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(data),
+        });
+        const out = await res.json();
+        if (!res.ok) throw Error(out.error || 'Prediction failed.');
+        setResults(out);
+      } catch (err) {
+        error.textContent = err.message;
+        error.classList.add('show');
+      } finally {
+        button.disabled = false;
+        button.classList.remove('loading');
+      }
+    });
+  </script>
+</body>
+</html>
