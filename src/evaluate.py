@@ -207,6 +207,69 @@ def run_cv_comparison() -> dict:
     return results
 
 
+def run_imbalance_comparison() -> dict:
+    """Compare none vs class_weight vs SMOTE using 5-fold CV PR-AUC."""
+    X_train, _, y_train, _ = get_train_test_split(use_engineered=True)
+    strategies = ["none", "class_weight", "smote"]
+    results = {"strategies": {}, "winner_rf": None, "winner_lr": None}
+
+    for strat in strategies:
+        def make_rf(s=strat):
+            steps = []
+            if s == "smote":
+                steps.append(("smote", SMOTE(random_state=RANDOM_STATE)))
+            cw = "balanced" if s == "class_weight" else None
+            steps.append(
+                (
+                    "clf",
+                    RandomForestClassifier(
+                        n_estimators=100,
+                        max_depth=10,
+                        min_samples_leaf=10,
+                        class_weight=cw,
+                        random_state=RANDOM_STATE,
+                        n_jobs=-1,
+                    ),
+                )
+            )
+            return ImbPipeline(steps)
+
+        def make_lr(s=strat):
+            steps = [("scaler", StandardScaler())]
+            if s == "smote":
+                steps.append(("smote", SMOTE(random_state=RANDOM_STATE)))
+            cw = "balanced" if s == "class_weight" else None
+            steps.append(
+                (
+                    "clf",
+                    LogisticRegression(
+                        max_iter=1000, class_weight=cw, random_state=RANDOM_STATE
+                    ),
+                )
+            )
+            return ImbPipeline(steps)
+
+        rf_res = evaluate_cv(make_rf, X_train, y_train)
+        lr_res = evaluate_cv(make_lr, X_train, y_train)
+        results["strategies"][strat] = {
+            "random_forest": rf_res["summary"],
+            "logistic_regression": lr_res["summary"],
+        }
+
+    results["winner_rf"] = max(
+        strategies,
+        key=lambda s: results["strategies"][s]["random_forest"]["pr_auc"]["mean"],
+    )
+    results["winner_lr"] = max(
+        strategies,
+        key=lambda s: results["strategies"][s]["logistic_regression"]["pr_auc"]["mean"],
+    )
+
+    out_path = ROOT_DIR / "models" / "imbalance_metrics.json"
+    out_path.write_text(json.dumps(results, indent=2), encoding="utf-8")
+    return results
+
+
 if __name__ == "__main__":
     summary = run_cv_comparison()
     print(json.dumps(summary, indent=2))

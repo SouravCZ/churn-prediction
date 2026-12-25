@@ -1,34 +1,41 @@
-import pandas as pd
-import numpy as np
-from sklearn.model_selection import train_test_split
-from sklearn.linear_model import LogisticRegression
-from sklearn.ensemble import RandomForestClassifier
-from sklearn.metrics import classification_report, roc_auc_score, confusion_matrix
-from imblearn.over_sampling import SMOTE
 import joblib
+import pandas as pd
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import classification_report, confusion_matrix, roc_auc_score
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+
 
 def load_data(path):
     df = pd.read_csv(path)
-    X = df.drop(columns=['Churn'])
-    y = df['Churn']
+    X = df.drop(columns=["Churn"])
+    y = df["Churn"]
     return X, y
+
 
 def train_model(X, y):
     X_train, X_test, y_train, y_test = train_test_split(
         X, y, test_size=0.2, random_state=42, stratify=y
     )
 
-    # Fix imbalance with SMOTE
-    smote = SMOTE(random_state=42)
-    X_train_res, y_train_res = smote.fit_resample(X_train, y_train)
+    # No resampling/class_weight: 'none' won CV PR-AUC over class_weight and SMOTE
+    lr = Pipeline(
+        [
+            ("scaler", StandardScaler()),
+            ("clf", LogisticRegression(max_iter=1000, random_state=42)),
+        ]
+    )
+    lr.fit(X_train, y_train)
 
-    # Logistic Regression
-    lr = LogisticRegression(max_iter=1000, random_state=42)
-    lr.fit(X_train_res, y_train_res)
-
-    # Random Forest
-    rf = RandomForestClassifier(n_estimators=100, random_state=42, class_weight='balanced')
-    rf.fit(X_train_res, y_train_res)
+    rf = RandomForestClassifier(
+        n_estimators=100,
+        max_depth=10,
+        min_samples_leaf=10,
+        random_state=42,
+    )
+    rf.fit(X_train, y_train)
 
     return lr, rf, X_test, y_test
 
