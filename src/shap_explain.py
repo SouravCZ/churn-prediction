@@ -15,37 +15,27 @@ from evaluate import prepare_dataset
 """
 Note on correlated features and SHAP attribution:
 `tenure`, `TotalCharges` (~ tenure * MonthlyCharges), and `charges_per_tenure`
-(`MonthlyCharges / (tenure + 1)`) are strongly correlated. In tree ensembles,
-SHAP distributes credit across collinear features depending on which split
-appears in each tree, which dilutes individual feature attributions and can
-make any single feature's SHAP value look smaller than the joint tenure/spend
-effect. SHAP values here reflect association with the uncalibrated RF log-odds/
-probability margin, not causal effects.
+(`MonthlyCharges / (tenure + 1)`) are strongly correlated. In linear models,
+collinearity splits regression weights across correlated predictors (and can
+even flip individual signs depending on regularization), so individual SHAP
+values from `shap.LinearExplainer` reflect association in log-odds space and
+should not be interpreted as independent causal effects.
 """
 
 
-def _extract_class1_shap(explainer: shap.TreeExplainer, X: pd.DataFrame) -> np.ndarray:
-    """Return 2D array (n_samples, n_features) of class-1 SHAP values."""
-    values = explainer.shap_values(X)
-    if isinstance(values, list):
-        return np.asarray(values[1], dtype=float)
-    arr = np.asarray(values, dtype=float)
-    if arr.ndim == 3:
-        return arr[:, :, 1]
-    return arr
+def build_explainer(model, background_scaled: np.ndarray) -> shap.LinearExplainer:
+    """Build a LinearExplainer for the logistic regression classifier."""
+    clf = model.named_steps["clf"]
+    return shap.LinearExplainer(clf, background_scaled)
 
 
-def build_explainers(model) -> list[shap.TreeExplainer]:
-    """Build TreeExplainers for a raw tree model or CalibratedClassifierCV."""
-    if hasattr(model, "calibrated_classifiers_"):
-        return [shap.TreeExplainer(cc.estimator) for cc in model.calibrated_classifiers_]
-    return [shap.TreeExplainer(model)]
-
-
-def compute_shap_values(explainers: list[shap.TreeExplainer], X: pd.DataFrame) -> np.ndarray:
-    """Average class-1 SHAP values across base estimators."""
-    stacked = [_extract_class1_shap(exp, X) for exp in explainers]
-    return np.mean(stacked, axis=0)
+def compute_shap_values(
+    explainer: shap.LinearExplainer, model, X: pd.DataFrame
+) -> np.ndarray:
+    """Compute SHAP values in log-odds space for scaled features."""
+    X_scaled = model.named_steps["scaler"].transform(X)
+    values = explainer.shap_values(X_scaled)
+    return np.asarray(values, dtype=float)
 
 
 def plot_summary(shap_values: np.ndarray, X: pd.DataFrame, out_path: Path) -> None:
@@ -66,10 +56,12 @@ def get_top_reasons(
 
 
 if __name__ == "__main__":
-    model = joblib.load(ROOT_DIR / "models" / "rf_model.pkl")
+    model = joblib.load(ROOT_DIR / "models" / "churn_model.pkl")
+    background_scaled = np.load(ROOT_DIR / "models" / "shap_background.npy")
     X, _ = prepare_dataset(use_engineered=True)
-    explainers = build_explainers(model)
-    shap_values = compute_shap_values(explainers, X)
+
+    explainer = build_explainer(model, background_scaled)
+    shap_values = compute_shap_values(explainer, model, X)
 
     out_path = ROOT_DIR / "models" / "shap_summary.png"
     plot_summary(shap_values, X, out_path)

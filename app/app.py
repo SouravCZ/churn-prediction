@@ -29,11 +29,10 @@ RISK_BANDS = THRESHOLD_CFG.get("risk_bands", {"low_max": 0.17, "high_min": 0.5})
 LOW_MAX = float(RISK_BANDS.get("low_max", DECISION_THRESHOLD))
 HIGH_MIN = float(RISK_BANDS.get("high_min", 0.5))
 
-model = joblib.load(ROOT_DIR / "models" / "rf_model.pkl")
-if hasattr(model, "calibrated_classifiers_"):
-    EXPLAINERS = [shap.TreeExplainer(cc.estimator) for cc in model.calibrated_classifiers_]
-else:
-    EXPLAINERS = [shap.TreeExplainer(model)]
+MODEL_PATH = ROOT_DIR / CONFIG.get("model", {}).get("path", "models/churn_model.pkl")
+model = joblib.load(MODEL_PATH)
+BACKGROUND_SCALED = np.load(ROOT_DIR / "models" / "shap_background.npy")
+EXPLAINER = shap.LinearExplainer(model.named_steps["clf"], BACKGROUND_SCALED)
 
 FEATURE_COLS = json.loads(
     (ROOT_DIR / "models" / "feature_cols.json").read_text(encoding="utf-8")
@@ -67,20 +66,10 @@ REQUIRED_FIELDS = {"SeniorCitizen", "tenure", "MonthlyCharges", "TotalCharges"} 
 )
 
 
-def _extract_class1_shap(explainer: shap.TreeExplainer, features: pd.DataFrame) -> np.ndarray:
-    """Return 1D class-1 SHAP values for a single-row DataFrame."""
-    values = explainer.shap_values(features)
-    if isinstance(values, list):
-        return np.asarray(values[1], dtype=float)[0]
-    arr = np.asarray(values, dtype=float)
-    if arr.ndim == 3:
-        return arr[0, :, 1]
-    return arr[0]
-
-
 def get_shap_values(features: pd.DataFrame) -> np.ndarray:
-    """Average class-1 SHAP values across base estimators for a single row."""
-    return np.mean([_extract_class1_shap(exp, features) for exp in EXPLAINERS], axis=0)
+    """Compute log-odds SHAP values for a single-row DataFrame."""
+    scaled = model.named_steps["scaler"].transform(features)
+    return np.asarray(EXPLAINER.shap_values(scaled), dtype=float)[0]
 
 
 def classify_risk_band(probability: float) -> str:

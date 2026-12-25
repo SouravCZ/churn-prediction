@@ -62,7 +62,7 @@ def test_features_tenure_zero_and_matches_saved_feature_cols():
 
 
 def test_model_loads_and_probabilities_in_unit_interval():
-    model = joblib.load(ROOT_DIR / "models" / "rf_model.pkl")
+    model = joblib.load(ROOT_DIR / "models" / "churn_model.pkl")
     saved_cols = json.loads(
         (ROOT_DIR / "models" / "feature_cols.json").read_text(encoding="utf-8")
     )

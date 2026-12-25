@@ -1,7 +1,8 @@
 model:
-  name: CalibratedClassifierCV(RandomForestClassifier, isotonic)
-  display_name: Calibrated Random Forest
-  detail: Isotonic-calibrated · 5 SHAP drivers
+  name: LogisticRegression
+  display_name: Logistic regression model
+  detail: Scaled linear model · 5 SHAP drivers
+  path: models/churn_model.pkl
 
 # ASSUMPTIONS: Illustrative business parameters used only for threshold selection.
 # These are NOT empirical facts from the IBM Telco dataset and have not been
