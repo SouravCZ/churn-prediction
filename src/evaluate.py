@@ -475,6 +475,99 @@ def run_threshold_optimization() -> dict:
     return out
 
 
+def recall_at_top_fraction(
+    y_true: np.ndarray, y_prob: np.ndarray, fraction: float
+) -> float:
+    """Share of actual positives captured in the top fraction of scored samples."""
+    total_positives = int(np.sum(y_true))
+    if total_positives == 0:
+        return 0.0
+    n_top = max(1, int(np.ceil(fraction * len(y_true))))
+    top_indices = np.argsort(y_prob)[::-1][:n_top]
+    return float(np.sum(y_true[top_indices]) / total_positives)
+
+
+def run_final_test() -> dict:
+    """Evaluate the saved calibrated model once on the held-out 20% test set."""
+    import joblib
+    import matplotlib.pyplot as plt
+    import yaml
+    from sklearn.metrics import classification_report, confusion_matrix
+
+    with open(ROOT_DIR / "config.yaml", encoding="utf-8") as f:
+        cfg = yaml.safe_load(f)
+    threshold = float(cfg["threshold"]["decision_threshold"])
+
+    _, X_test, _, y_test = get_train_test_split(use_engineered=True)
+    y_true = y_test.to_numpy()
+
+    model = joblib.load(ROOT_DIR / "models" / "rf_model.pkl")
+    y_prob = model.predict_proba(X_test)[:, 1]
+    y_pred = (y_prob >= threshold).astype(int)
+
+    report = classification_report(y_true, y_pred, output_dict=True, zero_division=0)
+    cm = confusion_matrix(y_true, y_pred).tolist()
+    top_10 = recall_at_top_fraction(y_true, y_prob, 0.10)
+    top_20 = recall_at_top_fraction(y_true, y_prob, 0.20)
+
+    # Cumulative gains / lift chart
+    order = np.argsort(y_prob)[::-1]
+    y_sorted = y_true[order]
+    cum_positives = np.cumsum(y_sorted) / np.sum(y_true)
+    pct_population = np.arange(1, len(y_true) + 1) / len(y_true)
+
+    fig, ax = plt.subplots(figsize=(6.5, 5.5))
+    ax.plot(pct_population * 100, cum_positives * 100, label="Calibrated RF (Test)")
+    ax.plot([0, 100], [0, 100], "k--", label="Random baseline")
+    ax.axvline(10, color="gray", linestyle=":", alpha=0.7)
+    ax.axvline(20, color="gray", linestyle=":", alpha=0.7)
+    ax.scatter(
+        [10, 20],
+        [top_10 * 100, top_20 * 100],
+        color="crimson",
+        zorder=5,
+        label=f"Top 10%: {top_10:.1%} | Top 20%: {top_20:.1%}",
+    )
+    ax.set_xlabel("% of customers contacted (sorted by predicted risk)")
+    ax.set_ylabel("% of churners captured (Cumulative Gain)")
+    ax.set_title("Cumulative Gains / Lift Chart (Held-Out Test Set)")
+    ax.legend(loc="lower right")
+    ax.grid(alpha=0.3)
+    fig.tight_layout()
+    fig.savefig(ROOT_DIR / "models" / "lift.png", dpi=150)
+    plt.close(fig)
+
+    out = {
+        "n_test": int(len(y_test)),
+        "threshold": threshold,
+        "roc_auc": round(float(roc_auc_score(y_true, y_prob)), 4),
+        "pr_auc": round(float(average_precision_score(y_true, y_prob)), 4),
+        "brier": round(float(brier_score_loss(y_true, y_prob)), 4),
+        "confusion_matrix": cm,
+        "per_class": {
+            "0_no_churn": {
+                "precision": round(float(report["0"]["precision"]), 4),
+                "recall": round(float(report["0"]["recall"]), 4),
+                "f1": round(float(report["0"]["f1-score"]), 4),
+                "support": int(report["0"]["support"]),
+            },
+            "1_churn": {
+                "precision": round(float(report["1"]["precision"]), 4),
+                "recall": round(float(report["1"]["recall"]), 4),
+                "f1": round(float(report["1"]["f1-score"]), 4),
+                "support": int(report["1"]["support"]),
+            },
+        },
+        "accuracy": round(float(report["accuracy"]), 4),
+        "top_10_pct_churn_capture": round(top_10, 4),
+        "top_20_pct_churn_capture": round(top_20, 4),
+    }
+    (ROOT_DIR / "models" / "test_metrics.json").write_text(
+        json.dumps(out, indent=2), encoding="utf-8"
+    )
+    return out
+
+
 if __name__ == "__main__":
     summary = run_cv_comparison()
     print(json.dumps(summary, indent=2))
