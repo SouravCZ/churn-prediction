@@ -107,7 +107,7 @@ def evaluate_cv(
 
 
 def tune_random_forest(
-    X_train: pd.DataFrame, y_train: pd.Series, imbalance_strategy: str = "smote"
+    X_train: pd.DataFrame, y_train: pd.Series, imbalance_strategy: str = "none"
 ) -> tuple[dict, dict]:
     """Tune max_depth and min_samples_leaf for RandomForestClassifier via CV PR-AUC."""
     best_score = -1.0
@@ -147,12 +147,15 @@ def tune_random_forest(
 
 
 def run_cv_comparison() -> dict:
-    """Compare baseline, Logistic Regression, tuned Random Forest, and HistGB."""
+    """Compare baseline, Logistic Regression, tuned RF, and HistGB using 'none' imbalance."""
+    from sklearn.pipeline import Pipeline
+
     X_train, _, y_train, _ = get_train_test_split(use_engineered=True)
 
     results = {
         "n_train": len(X_train),
         "n_splits": N_SPLITS,
+        "imbalance_strategy": "none",
         "threshold": 0.5,
         "models": {},
     }
@@ -163,12 +166,11 @@ def run_cv_comparison() -> dict:
     )
     results["models"]["majority_baseline"] = dummy_res["summary"]
 
-    # 2. Scaled Logistic Regression with SMOTE inside pipeline
+    # 2. Scaled Logistic Regression (no resampling)
     lr_res = evaluate_cv(
-        lambda: ImbPipeline(
+        lambda: Pipeline(
             [
                 ("scaler", StandardScaler()),
-                ("smote", SMOTE(random_state=RANDOM_STATE)),
                 ("clf", LogisticRegression(max_iter=1000, random_state=RANDOM_STATE)),
             ]
         ),
@@ -177,25 +179,17 @@ def run_cv_comparison() -> dict:
     )
     results["models"]["logistic_regression"] = lr_res["summary"]
 
-    # 3. Regularized Random Forest (tuned max_depth & min_samples_leaf)
-    rf_params, rf_res = tune_random_forest(X_train, y_train, imbalance_strategy="smote")
+    # 3. Regularized Random Forest (tuned max_depth & min_samples_leaf, no resampling)
+    rf_params, rf_res = tune_random_forest(X_train, y_train, imbalance_strategy="none")
     results["models"]["random_forest_tuned"] = {
         **rf_res["summary"],
         "best_params": rf_params,
     }
 
-    # 4. HistGradientBoostingClassifier with SMOTE inside pipeline
+    # 4. HistGradientBoostingClassifier (no resampling)
     hgb_res = evaluate_cv(
-        lambda: ImbPipeline(
-            [
-                ("smote", SMOTE(random_state=RANDOM_STATE)),
-                (
-                    "clf",
-                    HistGradientBoostingClassifier(
-                        max_depth=5, min_samples_leaf=20, random_state=RANDOM_STATE
-                    ),
-                ),
-            ]
+        lambda: HistGradientBoostingClassifier(
+            max_depth=5, min_samples_leaf=20, random_state=RANDOM_STATE
         ),
         X_train,
         y_train,

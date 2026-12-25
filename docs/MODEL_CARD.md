@@ -13,15 +13,15 @@
 
 ## 2. Method & Design Choices
 
-### 5-Fold Stratified CV Comparison (with SMOTE inside `imblearn` Pipeline, threshold = `0.50`)
+### 5-Fold Stratified CV Comparison (`none` imbalance strategy, threshold = `0.50`)
 Source: `models/cv_metrics.json`
 
 | Model | ROC-AUC | PR-AUC | Brier Score | Churn F1 | Top-Decile Recall |
 | :--- | :---: | :---: | :---: | :---: | :---: |
 | Majority-class baseline | `0.5000 ± 0.0000` | `0.2658 ± 0.0000` | `0.2658 ± 0.0000` | `0.0000 ± 0.0000` | `0.1003 ± 0.0139` |
-| Scaled Logistic Regression | `0.8489 ± 0.0059` | `0.6715 ± 0.0158` | `0.1602 ± 0.0034` | `0.6367 ± 0.0089` | `0.2896 ± 0.0058` |
-| Tuned Random Forest (`max_depth=10, min_samples_leaf=10`) | `0.8471 ± 0.0076` | `0.6590 ± 0.0169` | `0.1404 ± 0.0029` | `0.6328 ± 0.0145` | `0.2809 ± 0.0092` |
-| HistGradientBoostingClassifier | `0.8439 ± 0.0054` | `0.6564 ± 0.0136` | `0.1373 ± 0.0024` | `0.5970 ± 0.0172` | `0.2823 ± 0.0091` |
+| Scaled Logistic Regression | `0.8496 ± 0.0050` | `0.6723 ± 0.0159` | `0.1335 ± 0.0025` | `0.5895 ± 0.0108` | `0.2896 ± 0.0078` |
+| Tuned Random Forest (`max_depth=12, min_samples_leaf=10`) | `0.8481 ± 0.0060` | `0.6695 ± 0.0147` | `0.1341 ± 0.0022` | `0.5753 ± 0.0174` | `0.2957 ± 0.0091` |
+| HistGradientBoostingClassifier | `0.8458 ± 0.0049` | `0.6617 ± 0.0091` | `0.1353 ± 0.0017` | `0.5793 ± 0.0139` | `0.2916 ± 0.0058` |
 
 ### Imbalance Strategy Comparison (5-Fold CV)
 Source: `models/imbalance_metrics.json`
