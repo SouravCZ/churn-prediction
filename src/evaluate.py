@@ -381,6 +381,100 @@ def run_calibration() -> dict:
     return results
 
 
+def run_threshold_optimization() -> dict:
+    """Choose the decision threshold maximizing expected profit on CV OOF predictions."""
+    import matplotlib.pyplot as plt
+    import yaml
+    from sklearn.calibration import CalibratedClassifierCV
+    from sklearn.metrics import precision_recall_curve
+
+    with open(ROOT_DIR / "config.yaml", encoding="utf-8") as f:
+        cfg = yaml.safe_load(f)
+
+    offer_cost = float(cfg["assumptions"]["retention_offer_cost"])
+    retained_value = float(cfg["assumptions"]["retained_customer_value"])
+
+    X_train, _, y_train, _ = get_train_test_split(use_engineered=True)
+
+    def make_calibrated():
+        base = RandomForestClassifier(
+            n_estimators=100,
+            max_depth=10,
+            min_samples_leaf=10,
+            random_state=RANDOM_STATE,
+            n_jobs=-1,
+        )
+        return CalibratedClassifierCV(estimator=base, method="isotonic", cv=5)
+
+    res = evaluate_cv(make_calibrated, X_train, y_train)
+    oof_probs = res["oof_probs"]
+    y_true = y_train.to_numpy()
+
+    thresholds = np.linspace(0.05, 0.95, 91)
+    profits = []
+    for t in thresholds:
+        y_pred = (oof_probs >= t).astype(int)
+        tp = int(np.sum((y_pred == 1) & (y_true == 1)))
+        fp = int(np.sum((y_pred == 1) & (y_true == 0)))
+        profit = tp * (retained_value - offer_cost) - fp * offer_cost
+        profits.append(float(profit))
+
+    best_idx = int(np.argmax(profits))
+    best_threshold = round(float(thresholds[best_idx]), 4)
+    best_profit = round(float(profits[best_idx]), 2)
+
+    # Precision-recall curve
+    precision, recall, pr_thresholds = precision_recall_curve(y_true, oof_probs)
+    pr_auc = float(average_precision_score(y_true, oof_probs))
+
+    # Find point on PR curve closest to best_threshold
+    if len(pr_thresholds) > 0:
+        closest_idx = int(np.argmin(np.abs(pr_thresholds - best_threshold)))
+        chosen_p = float(precision[closest_idx])
+        chosen_r = float(recall[closest_idx])
+    else:
+        chosen_p, chosen_r = 0.0, 0.0
+
+    fig, ax = plt.subplots(figsize=(6.5, 5.5))
+    ax.plot(recall, precision, label=f"Isotonic RF (PR-AUC={pr_auc:.4f})")
+    ax.scatter(
+        [chosen_r],
+        [chosen_p],
+        color="crimson",
+        zorder=5,
+        label=f"Chosen threshold={best_threshold:.2f} (P={chosen_p:.2f}, R={chosen_r:.2f})",
+    )
+    ax.set_xlabel("Recall")
+    ax.set_ylabel("Precision")
+    ax.set_title("Precision-Recall Curve (5-Fold CV Out-of-Fold)")
+    ax.legend(loc="lower left")
+    ax.grid(alpha=0.3)
+    fig.tight_layout()
+    fig.savefig(ROOT_DIR / "models" / "pr_curve.png", dpi=150)
+    plt.close(fig)
+
+    # Compute CV metrics at the chosen threshold
+    cv_at_threshold = evaluate_cv(
+        make_calibrated, X_train, y_train, threshold=best_threshold
+    )["summary"]
+
+    out = {
+        "assumptions": {
+            "retention_offer_cost": offer_cost,
+            "retained_customer_value": retained_value,
+        },
+        "chosen_threshold": best_threshold,
+        "expected_cv_profit": best_profit,
+        "precision_at_threshold": round(chosen_p, 4),
+        "recall_at_threshold": round(chosen_r, 4),
+        "cv_metrics_at_threshold": cv_at_threshold,
+    }
+    (ROOT_DIR / "models" / "threshold_metrics.json").write_text(
+        json.dumps(out, indent=2), encoding="utf-8"
+    )
+    return out
+
+
 if __name__ == "__main__":
     summary = run_cv_comparison()
     print(json.dumps(summary, indent=2))

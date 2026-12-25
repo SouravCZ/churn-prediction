@@ -1,0 +1,32 @@
+{
+  "assumptions": {
+    "retention_offer_cost": 50.0,
+    "retained_customer_value": 300.0
+  },
+  "chosen_threshold": 0.17,
+  "expected_cv_profit": 254850.0,
+  "precision_at_threshold": 0.4651,
+  "recall_at_threshold": 0.8836,
+  "cv_metrics_at_threshold": {
+    "roc_auc": {
+      "mean": 0.8479,
+      "std": 0.0074
+    },
+    "pr_auc": {
+      "mean": 0.667,
+      "std": 0.0154
+    },
+    "brier": {
+      "mean": 0.1344,
+      "std": 0.0029
+    },
+    "f1": {
+      "mean": 0.6112,
+      "std": 0.0129
+    },
+    "top_decile_recall": {
+      "mean": 0.2923,
+      "std": 0.0109
+    }
+  }
+}

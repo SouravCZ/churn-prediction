@@ -1,4 +1,17 @@
 model:
-  name: RandomForestClassifier
-  display_name: Random forest model
-  detail: Calibrated probability · 5 SHAP drivers
+  name: CalibratedClassifierCV(RandomForestClassifier, isotonic)
+  display_name: Calibrated Random Forest
+  detail: Isotonic-calibrated · 5 SHAP drivers
+
+# ASSUMPTIONS: Illustrative business parameters used only for threshold selection.
+# These are NOT empirical facts from the IBM Telco dataset and have not been
+# validated against real-world retention campaign outcomes.
+assumptions:
+  retention_offer_cost: 50.0
+  retained_customer_value: 300.0
+
+threshold:
+  decision_threshold: 0.17
+  risk_bands:
+    low_max: 0.17
+    high_min: 0.5
