@@ -5,7 +5,7 @@ def engineer_features(df):
     # Tenure group — buckets tenure into readable bands
     bins = [0, 12, 24, 48, 60, 72]
     labels = ['0-1yr', '1-2yr', '2-4yr', '4-5yr', '5-6yr']
-    df['tenure_group'] = pd.cut(df['tenure'], bins=bins, labels=labels)
+    df['tenure_group'] = pd.cut(df['tenure'], bins=bins, labels=labels, include_lowest=True)
 
     # Charges per tenure — avoid division by zero
     df['charges_per_tenure'] = df['MonthlyCharges'] / (df['tenure'] + 1)

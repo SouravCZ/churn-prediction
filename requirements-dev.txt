@@ -1,0 +1,6 @@
+-r requirements.txt
+imbalanced-learn==0.14.1
+jupyter==1.1.1
+matplotlib==3.10.8
+pytest==9.1.1
+ruff==0.16.10

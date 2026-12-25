@@ -5,6 +5,7 @@ import joblib
 import numpy as np
 import pandas as pd
 import shap
+import yaml
 from flask import Flask, jsonify, render_template, request
 from flask_cors import CORS
 
@@ -16,6 +17,9 @@ from features import encode_features, engineer_features
 
 app = Flask(__name__)
 CORS(app)
+
+with open(ROOT_DIR / "config.yaml", encoding="utf-8") as config_file:
+    CONFIG = yaml.safe_load(config_file)
 
 model = joblib.load(ROOT_DIR / "models" / "rf_model.pkl")
 explainer = shap.TreeExplainer(model)
@@ -37,7 +41,12 @@ def get_shap_values(features):
 
 @app.get("/")
 def index():
-    return render_template("index.html")
+    model_cfg = CONFIG.get("model", {})
+    return render_template(
+        "index.html",
+        model_display_name=model_cfg.get("display_name", "Churn model"),
+        model_detail=model_cfg.get("detail", "5 SHAP drivers"),
+    )
 
 
 @app.post("/predict")

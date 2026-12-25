@@ -1,0 +1,4 @@
+model:
+  name: RandomForestClassifier
+  display_name: Random forest model
+  detail: Calibrated probability · 5 SHAP drivers
