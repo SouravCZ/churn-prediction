@@ -1,0 +1,71 @@
+{
+  "methods": {
+    "uncalibrated": {
+      "roc_auc": {
+        "mean": 0.8481,
+        "std": 0.0067
+      },
+      "pr_auc": {
+        "mean": 0.6694,
+        "std": 0.0179
+      },
+      "brier": {
+        "mean": 0.1341,
+        "std": 0.0025
+      },
+      "f1": {
+        "mean": 0.5636,
+        "std": 0.0147
+      },
+      "top_decile_recall": {
+        "mean": 0.2943,
+        "std": 0.0082
+      }
+    },
+    "sigmoid": {
+      "roc_auc": {
+        "mean": 0.8483,
+        "std": 0.0067
+      },
+      "pr_auc": {
+        "mean": 0.6679,
+        "std": 0.0146
+      },
+      "brier": {
+        "mean": 0.1354,
+        "std": 0.0022
+      },
+      "f1": {
+        "mean": 0.5619,
+        "std": 0.0154
+      },
+      "top_decile_recall": {
+        "mean": 0.2916,
+        "std": 0.01
+      }
+    },
+    "isotonic": {
+      "roc_auc": {
+        "mean": 0.8479,
+        "std": 0.0074
+      },
+      "pr_auc": {
+        "mean": 0.667,
+        "std": 0.0154
+      },
+      "brier": {
+        "mean": 0.1344,
+        "std": 0.0029
+      },
+      "f1": {
+        "mean": 0.569,
+        "std": 0.0233
+      },
+      "top_decile_recall": {
+        "mean": 0.2923,
+        "std": 0.0109
+      }
+    }
+  },
+  "chosen_method": "isotonic"
+}

@@ -314,6 +314,73 @@ def run_feature_ablation() -> dict:
     return results
 
 
+def run_calibration() -> dict:
+    """Compare uncalibrated vs sigmoid vs isotonic CalibratedClassifierCV on CV."""
+    import matplotlib.pyplot as plt
+    from sklearn.calibration import CalibratedClassifierCV, calibration_curve
+
+    X_train, _, y_train, _ = get_train_test_split(use_engineered=True)
+
+    def make_base():
+        return RandomForestClassifier(
+            n_estimators=100,
+            max_depth=10,
+            min_samples_leaf=10,
+            random_state=RANDOM_STATE,
+            n_jobs=-1,
+        )
+
+    candidates = {
+        "uncalibrated": make_base,
+        "sigmoid": lambda: CalibratedClassifierCV(
+            estimator=make_base(), method="sigmoid", cv=5
+        ),
+        "isotonic": lambda: CalibratedClassifierCV(
+            estimator=make_base(), method="isotonic", cv=5
+        ),
+    }
+
+    results = {"methods": {}, "chosen_method": None}
+    oof_map = {}
+
+    for name, fn in candidates.items():
+        res = evaluate_cv(fn, X_train, y_train)
+        results["methods"][name] = res["summary"]
+        oof_map[name] = res["oof_probs"]
+
+    results["chosen_method"] = min(
+        ["sigmoid", "isotonic"],
+        key=lambda m: results["methods"][m]["brier"]["mean"],
+    )
+
+    # Save reliability curve
+    fig, ax = plt.subplots(figsize=(6.5, 5.5))
+    ax.plot([0, 1], [0, 1], "k--", label="Perfectly calibrated")
+    for name, label in [
+        ("uncalibrated", "Uncalibrated RF"),
+        ("sigmoid", "Sigmoid (Platt)"),
+        ("isotonic", "Isotonic"),
+    ]:
+        prob_true, prob_pred = calibration_curve(
+            y_train, oof_map[name], n_bins=10, strategy="uniform"
+        )
+        brier = results["methods"][name]["brier"]["mean"]
+        ax.plot(prob_pred, prob_true, marker="o", label=f"{label} (Brier={brier:.4f})")
+
+    ax.set_xlabel("Mean predicted probability")
+    ax.set_ylabel("Fraction of positives")
+    ax.set_title("Reliability Curve (5-Fold CV Out-of-Fold)")
+    ax.legend(loc="upper left")
+    ax.grid(alpha=0.3)
+    fig.tight_layout()
+    fig.savefig(ROOT_DIR / "models" / "calibration.png", dpi=150)
+    plt.close(fig)
+
+    out_path = ROOT_DIR / "models" / "calibration_metrics.json"
+    out_path.write_text(json.dumps(results, indent=2), encoding="utf-8")
+    return results
+
+
 if __name__ == "__main__":
     summary = run_cv_comparison()
     print(json.dumps(summary, indent=2))
