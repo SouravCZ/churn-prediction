@@ -270,6 +270,50 @@ def run_imbalance_comparison() -> dict:
     return results
 
 
+def run_feature_ablation() -> dict:
+    """Compare 5-fold CV performance with and without engineered features."""
+    from sklearn.pipeline import Pipeline
+
+    results = {"with_engineered": {}, "without_engineered": {}, "delta_rf": {}}
+    for label, use_eng in [("with_engineered", True), ("without_engineered", False)]:
+        X_train, _, y_train, _ = get_train_test_split(use_engineered=use_eng)
+        rf_res = evaluate_cv(
+            lambda: RandomForestClassifier(
+                n_estimators=100,
+                max_depth=10,
+                min_samples_leaf=10,
+                random_state=RANDOM_STATE,
+                n_jobs=-1,
+            ),
+            X_train,
+            y_train,
+        )
+        lr_res = evaluate_cv(
+            lambda: Pipeline(
+                [
+                    ("scaler", StandardScaler()),
+                    ("clf", LogisticRegression(max_iter=1000, random_state=RANDOM_STATE)),
+                ]
+            ),
+            X_train,
+            y_train,
+        )
+        results[label] = {
+            "n_features": int(X_train.shape[1]),
+            "random_forest": rf_res["summary"],
+            "logistic_regression": lr_res["summary"],
+        }
+
+    for metric in ["roc_auc", "pr_auc", "brier", "f1", "top_decile_recall"]:
+        with_val = results["with_engineered"]["random_forest"][metric]["mean"]
+        without_val = results["without_engineered"]["random_forest"][metric]["mean"]
+        results["delta_rf"][metric] = round(with_val - without_val, 4)
+
+    out_path = ROOT_DIR / "models" / "ablation_metrics.json"
+    out_path.write_text(json.dumps(results, indent=2), encoding="utf-8")
+    return results
+
+
 if __name__ == "__main__":
     summary = run_cv_comparison()
     print(json.dumps(summary, indent=2))

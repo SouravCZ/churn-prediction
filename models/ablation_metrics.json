@@ -1,0 +1,103 @@
+{
+  "with_engineered": {
+    "n_features": 30,
+    "random_forest": {
+      "roc_auc": {
+        "mean": 0.8481,
+        "std": 0.0067
+      },
+      "pr_auc": {
+        "mean": 0.6694,
+        "std": 0.0179
+      },
+      "brier": {
+        "mean": 0.1341,
+        "std": 0.0025
+      },
+      "f1": {
+        "mean": 0.5636,
+        "std": 0.0147
+      },
+      "top_decile_recall": {
+        "mean": 0.2943,
+        "std": 0.0082
+      }
+    },
+    "logistic_regression": {
+      "roc_auc": {
+        "mean": 0.8496,
+        "std": 0.005
+      },
+      "pr_auc": {
+        "mean": 0.6723,
+        "std": 0.0159
+      },
+      "brier": {
+        "mean": 0.1335,
+        "std": 0.0025
+      },
+      "f1": {
+        "mean": 0.5895,
+        "std": 0.0108
+      },
+      "top_decile_recall": {
+        "mean": 0.2896,
+        "std": 0.0078
+      }
+    }
+  },
+  "without_engineered": {
+    "n_features": 23,
+    "random_forest": {
+      "roc_auc": {
+        "mean": 0.8469,
+        "std": 0.0047
+      },
+      "pr_auc": {
+        "mean": 0.6677,
+        "std": 0.0162
+      },
+      "brier": {
+        "mean": 0.1347,
+        "std": 0.002
+      },
+      "f1": {
+        "mean": 0.5625,
+        "std": 0.0189
+      },
+      "top_decile_recall": {
+        "mean": 0.289,
+        "std": 0.0072
+      }
+    },
+    "logistic_regression": {
+      "roc_auc": {
+        "mean": 0.846,
+        "std": 0.0052
+      },
+      "pr_auc": {
+        "mean": 0.6596,
+        "std": 0.0117
+      },
+      "brier": {
+        "mean": 0.1353,
+        "std": 0.0031
+      },
+      "f1": {
+        "mean": 0.5957,
+        "std": 0.0236
+      },
+      "top_decile_recall": {
+        "mean": 0.2923,
+        "std": 0.0101
+      }
+    }
+  },
+  "delta_rf": {
+    "roc_auc": 0.0012,
+    "pr_auc": 0.0017,
+    "brier": -0.0006,
+    "f1": 0.0011,
+    "top_decile_recall": 0.0053
+  }
+}
