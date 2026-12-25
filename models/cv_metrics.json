@@ -1,0 +1,99 @@
+{
+  "n_train": 5625,
+  "n_splits": 5,
+  "threshold": 0.5,
+  "models": {
+    "majority_baseline": {
+      "roc_auc": {
+        "mean": 0.5,
+        "std": 0.0
+      },
+      "pr_auc": {
+        "mean": 0.2658,
+        "std": 0.0
+      },
+      "brier": {
+        "mean": 0.2658,
+        "std": 0.0
+      },
+      "f1": {
+        "mean": 0.0,
+        "std": 0.0
+      },
+      "top_decile_recall": {
+        "mean": 0.1003,
+        "std": 0.0139
+      }
+    },
+    "logistic_regression": {
+      "roc_auc": {
+        "mean": 0.8489,
+        "std": 0.0059
+      },
+      "pr_auc": {
+        "mean": 0.6715,
+        "std": 0.0158
+      },
+      "brier": {
+        "mean": 0.1602,
+        "std": 0.0034
+      },
+      "f1": {
+        "mean": 0.6367,
+        "std": 0.0089
+      },
+      "top_decile_recall": {
+        "mean": 0.2896,
+        "std": 0.0058
+      }
+    },
+    "random_forest_tuned": {
+      "roc_auc": {
+        "mean": 0.8471,
+        "std": 0.0076
+      },
+      "pr_auc": {
+        "mean": 0.659,
+        "std": 0.0169
+      },
+      "brier": {
+        "mean": 0.1404,
+        "std": 0.0029
+      },
+      "f1": {
+        "mean": 0.6328,
+        "std": 0.0145
+      },
+      "top_decile_recall": {
+        "mean": 0.2809,
+        "std": 0.0092
+      },
+      "best_params": {
+        "max_depth": 10,
+        "min_samples_leaf": 10
+      }
+    },
+    "hist_gradient_boosting": {
+      "roc_auc": {
+        "mean": 0.8439,
+        "std": 0.0054
+      },
+      "pr_auc": {
+        "mean": 0.6564,
+        "std": 0.0136
+      },
+      "brier": {
+        "mean": 0.1373,
+        "std": 0.0024
+      },
+      "f1": {
+        "mean": 0.597,
+        "std": 0.0172
+      },
+      "top_decile_recall": {
+        "mean": 0.2823,
+        "std": 0.0091
+      }
+    }
+  }
+}

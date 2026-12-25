@@ -1,0 +1,212 @@
+import json
+from pathlib import Path
+import sys
+
+from imblearn.over_sampling import SMOTE
+from imblearn.pipeline import Pipeline as ImbPipeline
+import numpy as np
+import pandas as pd
+from sklearn.dummy import DummyClassifier
+from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import (
+    average_precision_score,
+    brier_score_loss,
+    f1_score,
+    roc_auc_score,
+)
+from sklearn.model_selection import StratifiedKFold, train_test_split
+from sklearn.preprocessing import StandardScaler
+
+ROOT_DIR = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT_DIR / "src"))
+
+from features import encode_features, engineer_features
+
+RANDOM_STATE = 42
+TEST_SIZE = 0.2
+N_SPLITS = 5
+
+
+def prepare_dataset(use_engineered: bool = True) -> tuple[pd.DataFrame, pd.Series]:
+    """Load cleaned data and optionally apply engineered features before encoding."""
+    df = pd.read_csv(ROOT_DIR / "data" / "cleaned_churn.csv")
+    if use_engineered:
+        df = engineer_features(df)
+    df = encode_features(df)
+    X = df.drop(columns=["Churn"]).astype(float)
+    y = df["Churn"].astype(int)
+    return X, y
+
+
+def get_train_test_split(
+    use_engineered: bool = True,
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.Series, pd.Series]:
+    """Return the fixed 80/20 stratified train/test split."""
+    X, y = prepare_dataset(use_engineered=use_engineered)
+    return train_test_split(
+        X, y, test_size=TEST_SIZE, random_state=RANDOM_STATE, stratify=y
+    )
+
+
+def recall_at_top_decile(y_true: np.ndarray, y_prob: np.ndarray) -> float:
+    """Share of actual positives captured in the top 10% highest-scored samples."""
+    total_positives = int(np.sum(y_true))
+    if total_positives == 0:
+        return 0.0
+    n_top = max(1, int(np.ceil(0.10 * len(y_true))))
+    top_indices = np.argsort(y_prob)[::-1][:n_top]
+    return float(np.sum(y_true[top_indices]) / total_positives)
+
+
+def compute_metrics(
+    y_true: np.ndarray, y_prob: np.ndarray, threshold: float = 0.5
+) -> dict[str, float]:
+    """Compute all required binary classification and ranking metrics."""
+    y_pred = (y_prob >= threshold).astype(int)
+    return {
+        "roc_auc": float(roc_auc_score(y_true, y_prob)),
+        "pr_auc": float(average_precision_score(y_true, y_prob)),
+        "brier": float(brier_score_loss(y_true, y_prob)),
+        "f1": float(f1_score(y_true, y_pred, pos_label=1, zero_division=0)),
+        "top_decile_recall": recall_at_top_decile(y_true, y_prob),
+    }
+
+
+def evaluate_cv(
+    estimator_fn,
+    X_train: pd.DataFrame,
+    y_train: pd.Series,
+    threshold: float = 0.5,
+) -> dict:
+    """Run 5-fold stratified CV and return mean/std summary plus OOF predictions."""
+    cv = StratifiedKFold(n_splits=N_SPLITS, shuffle=True, random_state=RANDOM_STATE)
+    fold_metrics: list[dict[str, float]] = []
+    oof_probs = np.zeros(len(y_train), dtype=float)
+
+    for train_idx, val_idx in cv.split(X_train, y_train):
+        X_tr = X_train.iloc[train_idx]
+        y_tr = y_train.iloc[train_idx]
+        X_va = X_train.iloc[val_idx]
+        y_va = y_train.iloc[val_idx].to_numpy()
+
+        model = estimator_fn()
+        model.fit(X_tr, y_tr)
+        y_prob = model.predict_proba(X_va)[:, 1]
+        oof_probs[val_idx] = y_prob
+        fold_metrics.append(compute_metrics(y_va, y_prob, threshold=threshold))
+
+    summary = {}
+    for key in fold_metrics[0]:
+        vals = [m[key] for m in fold_metrics]
+        summary[key] = {
+            "mean": round(float(np.mean(vals)), 4),
+            "std": round(float(np.std(vals)), 4),
+        }
+    return {"summary": summary, "oof_probs": oof_probs}
+
+
+def tune_random_forest(
+    X_train: pd.DataFrame, y_train: pd.Series, imbalance_strategy: str = "smote"
+) -> tuple[dict, dict]:
+    """Tune max_depth and min_samples_leaf for RandomForestClassifier via CV PR-AUC."""
+    best_score = -1.0
+    best_params = {}
+    best_result = {}
+
+    for max_depth in [6, 8, 10, 12]:
+        for min_samples_leaf in [2, 5, 10]:
+            def make_rf(md=max_depth, msl=min_samples_leaf):
+                steps = []
+                if imbalance_strategy == "smote":
+                    steps.append(("smote", SMOTE(random_state=RANDOM_STATE)))
+                cw = "balanced" if imbalance_strategy == "class_weight" else None
+                steps.append(
+                    (
+                        "clf",
+                        RandomForestClassifier(
+                            n_estimators=100,
+                            max_depth=md,
+                            min_samples_leaf=msl,
+                            class_weight=cw,
+                            random_state=RANDOM_STATE,
+                            n_jobs=-1,
+                        ),
+                    )
+                )
+                return ImbPipeline(steps)
+
+            res = evaluate_cv(make_rf, X_train, y_train)
+            pr_auc = res["summary"]["pr_auc"]["mean"]
+            if pr_auc > best_score:
+                best_score = pr_auc
+                best_params = {"max_depth": max_depth, "min_samples_leaf": min_samples_leaf}
+                best_result = res
+
+    return best_params, best_result
+
+
+def run_cv_comparison() -> dict:
+    """Compare baseline, Logistic Regression, tuned Random Forest, and HistGB."""
+    X_train, _, y_train, _ = get_train_test_split(use_engineered=True)
+
+    results = {
+        "n_train": int(len(X_train)),
+        "n_splits": N_SPLITS,
+        "threshold": 0.5,
+        "models": {},
+    }
+
+    # 1. Majority-class baseline
+    dummy_res = evaluate_cv(
+        lambda: DummyClassifier(strategy="most_frequent"), X_train, y_train
+    )
+    results["models"]["majority_baseline"] = dummy_res["summary"]
+
+    # 2. Scaled Logistic Regression with SMOTE inside pipeline
+    lr_res = evaluate_cv(
+        lambda: ImbPipeline(
+            [
+                ("scaler", StandardScaler()),
+                ("smote", SMOTE(random_state=RANDOM_STATE)),
+                ("clf", LogisticRegression(max_iter=1000, random_state=RANDOM_STATE)),
+            ]
+        ),
+        X_train,
+        y_train,
+    )
+    results["models"]["logistic_regression"] = lr_res["summary"]
+
+    # 3. Regularized Random Forest (tuned max_depth & min_samples_leaf)
+    rf_params, rf_res = tune_random_forest(X_train, y_train, imbalance_strategy="smote")
+    results["models"]["random_forest_tuned"] = {
+        **rf_res["summary"],
+        "best_params": rf_params,
+    }
+
+    # 4. HistGradientBoostingClassifier with SMOTE inside pipeline
+    hgb_res = evaluate_cv(
+        lambda: ImbPipeline(
+            [
+                ("smote", SMOTE(random_state=RANDOM_STATE)),
+                (
+                    "clf",
+                    HistGradientBoostingClassifier(
+                        max_depth=5, min_samples_leaf=20, random_state=RANDOM_STATE
+                    ),
+                ),
+            ]
+        ),
+        X_train,
+        y_train,
+    )
+    results["models"]["hist_gradient_boosting"] = hgb_res["summary"]
+
+    out_path = ROOT_DIR / "models" / "cv_metrics.json"
+    out_path.write_text(json.dumps(results, indent=2), encoding="utf-8")
+    return results
+
+
+if __name__ == "__main__":
+    summary = run_cv_comparison()
+    print(json.dumps(summary, indent=2))
