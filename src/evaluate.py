@@ -380,52 +380,84 @@ def run_calibration() -> dict:
 
 
 def run_threshold_optimization() -> dict:
-    """Choose the decision threshold maximizing expected profit on CV OOF predictions."""
+    """Choose threshold maximizing expected profit on CV OOF predictions across save rates."""
     import matplotlib.pyplot as plt
     import yaml
     from sklearn.calibration import CalibratedClassifierCV
     from sklearn.metrics import precision_recall_curve
+    from sklearn.pipeline import Pipeline
 
     with open(ROOT_DIR / "config.yaml", encoding="utf-8") as f:
         cfg = yaml.safe_load(f)
 
     offer_cost = float(cfg["assumptions"]["retention_offer_cost"])
     retained_value = float(cfg["assumptions"]["retained_customer_value"])
+    default_save_rate = float(cfg["assumptions"]["save_rate"])
 
     X_train, _, y_train, _ = get_train_test_split(use_engineered=True)
 
     def make_calibrated():
-        base = RandomForestClassifier(
-            n_estimators=100,
-            max_depth=10,
-            min_samples_leaf=10,
-            random_state=RANDOM_STATE,
-            n_jobs=-1,
+        base = Pipeline(
+            [
+                ("scaler", StandardScaler()),
+                ("clf", LogisticRegression(max_iter=1000, random_state=RANDOM_STATE)),
+            ]
         )
-        return CalibratedClassifierCV(estimator=base, method="isotonic", cv=5)
+        return CalibratedClassifierCV(estimator=base, method="sigmoid", cv=5)
 
     res = evaluate_cv(make_calibrated, X_train, y_train)
     oof_probs = res["oof_probs"]
     y_true = y_train.to_numpy()
 
     thresholds = np.linspace(0.05, 0.95, 91)
-    profits = []
-    for t in thresholds:
-        y_pred = (oof_probs >= t).astype(int)
-        tp = int(np.sum((y_pred == 1) & (y_true == 1)))
-        fp = int(np.sum((y_pred == 1) & (y_true == 0)))
-        profit = tp * (retained_value - offer_cost) - fp * offer_cost
-        profits.append(float(profit))
+    save_rates = [0.2, 0.4, 0.6]
+    sensitivity = {}
 
-    best_idx = int(np.argmax(profits))
-    best_threshold = round(float(thresholds[best_idx]), 4)
-    best_profit = round(float(profits[best_idx]), 2)
+    fig_prof, ax_prof = plt.subplots(figsize=(7, 5.5))
+    for sr in save_rates:
+        profits = []
+        for t in thresholds:
+            y_pred = (oof_probs >= t).astype(int)
+            tp = int(np.sum((y_pred == 1) & (y_true == 1)))
+            fp = int(np.sum((y_pred == 1) & (y_true == 0)))
+            profit = tp * (sr * retained_value - offer_cost) - fp * offer_cost
+            profits.append(float(profit))
+
+        best_idx = int(np.argmax(profits))
+        best_t = round(float(thresholds[best_idx]), 4)
+        best_p = round(float(profits[best_idx]), 2)
+        y_best = (oof_probs >= best_t).astype(int)
+        contact_rate = round(float(np.mean(y_best)), 4)
+
+        sensitivity[str(sr)] = {
+            "chosen_threshold": best_t,
+            "expected_cv_profit": best_p,
+            "contact_rate": contact_rate,
+        }
+        ax_prof.plot(
+            thresholds,
+            profits,
+            label=f"save_rate={sr} (t*={best_t:.2f}, contact={contact_rate:.1%}, max=${best_p:,.0f})",
+        )
+
+    ax_prof.axhline(0, color="gray", linestyle="--", alpha=0.6)
+    ax_prof.set_xlabel("Decision threshold")
+    ax_prof.set_ylabel("Expected CV profit (USD)")
+    ax_prof.set_title("Expected Profit vs. Threshold Across Save-Rate Assumptions")
+    ax_prof.legend(loc="best", fontsize=8.5)
+    ax_prof.grid(alpha=0.3)
+    fig_prof.tight_layout()
+    fig_prof.savefig(ROOT_DIR / "models" / "profit_sensitivity.png", dpi=150)
+    plt.close(fig_prof)
+
+    best_threshold = sensitivity[str(default_save_rate)]["chosen_threshold"]
+    best_profit = sensitivity[str(default_save_rate)]["expected_cv_profit"]
+    best_contact_rate = sensitivity[str(default_save_rate)]["contact_rate"]
 
     # Precision-recall curve
     precision, recall, pr_thresholds = precision_recall_curve(y_true, oof_probs)
     pr_auc = float(average_precision_score(y_true, oof_probs))
 
-    # Find point on PR curve closest to best_threshold
     if len(pr_thresholds) > 0:
         closest_idx = int(np.argmin(np.abs(pr_thresholds - best_threshold)))
         chosen_p = float(precision[closest_idx])
@@ -434,7 +466,7 @@ def run_threshold_optimization() -> dict:
         chosen_p, chosen_r = 0.0, 0.0
 
     fig, ax = plt.subplots(figsize=(6.5, 5.5))
-    ax.plot(recall, precision, label=f"Isotonic RF (PR-AUC={pr_auc:.4f})")
+    ax.plot(recall, precision, label=f"Sigmoid LR (PR-AUC={pr_auc:.4f})")
     ax.scatter(
         [chosen_r],
         [chosen_p],
@@ -451,7 +483,6 @@ def run_threshold_optimization() -> dict:
     fig.savefig(ROOT_DIR / "models" / "pr_curve.png", dpi=150)
     plt.close(fig)
 
-    # Compute CV metrics at the chosen threshold
     cv_at_threshold = evaluate_cv(
         make_calibrated, X_train, y_train, threshold=best_threshold
     )["summary"]
@@ -460,12 +491,15 @@ def run_threshold_optimization() -> dict:
         "assumptions": {
             "retention_offer_cost": offer_cost,
             "retained_customer_value": retained_value,
+            "default_save_rate": default_save_rate,
         },
         "chosen_threshold": best_threshold,
         "expected_cv_profit": best_profit,
+        "contact_rate": best_contact_rate,
         "precision_at_threshold": round(chosen_p, 4),
         "recall_at_threshold": round(chosen_r, 4),
         "cv_metrics_at_threshold": cv_at_threshold,
+        "save_rate_sensitivity": sensitivity,
     }
     (ROOT_DIR / "models" / "threshold_metrics.json").write_text(
         json.dumps(out, indent=2), encoding="utf-8"
@@ -499,7 +533,7 @@ def run_final_test() -> dict:
     _, X_test, _, y_test = get_train_test_split(use_engineered=True)
     y_true = y_test.to_numpy()
 
-    model = joblib.load(ROOT_DIR / "models" / "rf_model.pkl")
+    model = joblib.load(ROOT_DIR / "models" / "churn_model.pkl")
     y_prob = model.predict_proba(X_test)[:, 1]
     y_pred = (y_prob >= threshold).astype(int)
 
@@ -515,7 +549,7 @@ def run_final_test() -> dict:
     pct_population = np.arange(1, len(y_true) + 1) / len(y_true)
 
     fig, ax = plt.subplots(figsize=(6.5, 5.5))
-    ax.plot(pct_population * 100, cum_positives * 100, label="Calibrated RF (Test)")
+    ax.plot(pct_population * 100, cum_positives * 100, label="Calibrated LR (Test)")
     ax.plot([0, 100], [0, 100], "k--", label="Random baseline")
     ax.axvline(10, color="gray", linestyle=":", alpha=0.7)
     ax.axvline(20, color="gray", linestyle=":", alpha=0.7)

@@ -10,9 +10,10 @@ model:
 assumptions:
   retention_offer_cost: 50.0
   retained_customer_value: 300.0
+  save_rate: 0.4
 
 threshold:
-  decision_threshold: 0.17
+  decision_threshold: 0.43
   risk_bands:
-    low_max: 0.17
-    high_min: 0.5
+    low_max: 0.26
+    high_min: 0.43
