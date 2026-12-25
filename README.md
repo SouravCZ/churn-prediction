@@ -15,13 +15,13 @@ Raw CSV (7,043 rows)
    └─▶ src/clean.py         ─▶ data/cleaned_churn.csv (7,032 rows, numeric TotalCharges)
           └─▶ src/features.py  ─▶ 30 engineered + one-hot encoded features
                  ├─▶ src/evaluate.py  ─▶ 5-fold CV, imbalance, ablation, calibration, threshold, test
-                 ├─▶ src/model.py     ─▶ models/rf_model.pkl (3.12 MB compressed CalibratedClassifierCV)
+                 ├─▶ src/model.py     ─▶ models/churn_model.pkl (6.28 KB compressed CalibratedClassifierCV)
                  └─▶ src/shap_explain.py ─▶ models/shap_summary.png
                         └─▶ app/app.py + app/templates/index.html ─▶ / , /health , /predict
 ```
 
 Key files:
-- `config.yaml` — Model display metadata, illustrative cost/value **ASSUMPTIONS**, decision threshold (`0.17`), and risk bands (`Low < 0.17`, `0.17 <= Medium < 0.50`, `High >= 0.50`).
+- `config.yaml` — Model display metadata, illustrative cost/value/`save_rate` **ASSUMPTIONS**, decision threshold (`0.43`), and risk bands (`Low < 0.26`, `0.26 <= Medium < 0.43`, `High >= 0.43`).
 - `src/clean.py` & `src/features.py` — Shared preprocessing and feature engineering used identically during training and `/predict` inference.
 - `src/evaluate.py` — Leakage-free 5-fold stratified CV harness, imbalance comparison, feature ablation, calibration, threshold optimization, and held-out test evaluation.
 - `app/app.py` — Flask server loading the compressed calibrated model once at startup, validating inputs, and serving `/`, `/health`, and `/predict`.
@@ -65,5 +65,6 @@ See `notebooks/02_modeling.ipynb` for an executed notebook reproducing the CV co
 | :--- | :--- |
 | `models/shap_summary.png` | Global SHAP beeswarm summary for the final model |
 | `models/calibration.png` | Reliability curve (uncalibrated vs. sigmoid vs. isotonic) |
-| `models/pr_curve.png` | Precision-recall curve with profit-optimal threshold (`0.17`) |
+| `models/pr_curve.png` | Precision-recall curve with profit-optimal threshold (`0.43` at `save_rate=0.4`) |
+| `models/profit_sensitivity.png` | Expected CV profit vs. threshold across `save_rate` (`0.2`, `0.4`, `0.6`) |
 | `models/lift.png` | Cumulative gains / lift chart on the held-out test set |

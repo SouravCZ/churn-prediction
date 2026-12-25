@@ -1,9 +1,9 @@
 # Model Card: RetainIQ Telco Churn Classifier
 
 ## 1. Model Details & Dataset Provenance
-- **Model**: `CalibratedClassifierCV(estimator=RandomForestClassifier(n_estimators=100, max_depth=10, min_samples_leaf=10, random_state=42), method="isotonic", cv=5)`
-- **Serialized artifact**: `models/rf_model.pkl` (`3.12 MB` with `joblib` `compress=3`, reduced from `22.2 MB`)
-- **Dataset**: Public IBM Telco Customer Churn sample dataset (`data/WA_Fn-UseC_-Telco-Customer-Churn.csv`)
+- **Final Model**: `CalibratedClassifierCV(estimator=Pipeline([("scaler", StandardScaler()), ("clf", LogisticRegression(max_iter=1000, random_state=42))]), method="sigmoid", cv=5)`
+- **Serialized artifact**: `models/churn_model.pkl` (`6.28 KB` with `joblib` `compress=3`)
+- **Dataset**: **IBM sample data** — public IBM Telco Customer Churn sample dataset (`data/WA_Fn-UseC_-Telco-Customer-Churn.csv`)
   - Raw rows: `7,043`
   - Cleaned rows: `7,032` (`11` rows with blank `TotalCharges` dropped)
   - Target distribution: `5,163` non-churn (`73.42%`), `1,869` churn (`26.58%`)
@@ -11,7 +11,7 @@
 
 ---
 
-## 2. Method & Design Choices
+## 2. Method & Model Selection
 
 ### 5-Fold Stratified CV Comparison (`none` imbalance strategy, threshold = `0.50`)
 Source: `models/cv_metrics.json`
@@ -19,18 +19,20 @@ Source: `models/cv_metrics.json`
 | Model | ROC-AUC | PR-AUC | Brier Score | Churn F1 | Top-Decile Recall |
 | :--- | :---: | :---: | :---: | :---: | :---: |
 | Majority-class baseline | `0.5000 ± 0.0000` | `0.2658 ± 0.0000` | `0.2658 ± 0.0000` | `0.0000 ± 0.0000` | `0.1003 ± 0.0139` |
-| Scaled Logistic Regression | `0.8496 ± 0.0050` | `0.6723 ± 0.0159` | `0.1335 ± 0.0025` | `0.5895 ± 0.0108` | `0.2896 ± 0.0078` |
+| **Scaled Logistic Regression (selected)** | **`0.8496 ± 0.0050`** | **`0.6723 ± 0.0159`** | **`0.1335 ± 0.0025`** | **`0.5895 ± 0.0108`** | `0.2896 ± 0.0078` |
 | Tuned Random Forest (`max_depth=12, min_samples_leaf=10`) | `0.8481 ± 0.0060` | `0.6695 ± 0.0147` | `0.1341 ± 0.0022` | `0.5753 ± 0.0174` | `0.2957 ± 0.0091` |
 | HistGradientBoostingClassifier | `0.8458 ± 0.0049` | `0.6617 ± 0.0091` | `0.1353 ± 0.0017` | `0.5793 ± 0.0139` | `0.2916 ± 0.0058` |
+
+Scaled Logistic Regression was selected as the final model because it achieved the highest CV PR-AUC (`0.6723`) and lowest CV Brier score (`0.1335`), outperforming Tuned Random Forest (`0.6695` PR-AUC, `0.1341` Brier) while remaining a simpler, `6.28 KB` linear model.
 
 ### Imbalance Strategy Comparison (5-Fold CV)
 Source: `models/imbalance_metrics.json`
 
-| Strategy | RF PR-AUC | RF Brier | LR PR-AUC | LR Brier |
+| Strategy | LR PR-AUC | LR Brier | RF PR-AUC | RF Brier |
 | :--- | :---: | :---: | :---: | :---: |
-| `none` (winner) | `0.6694 ± 0.0179` | `0.1341 ± 0.0025` | `0.6723 ± 0.0159` | `0.1335 ± 0.0025` |
-| `class_weight="balanced"` | `0.6681 ± 0.0168` | `0.1535 ± 0.0028` | `0.6715 ± 0.0158` | `0.1615 ± 0.0034` |
-| `SMOTE` | `0.6590 ± 0.0169` | `0.1404 ± 0.0029` | `0.6715 ± 0.0158` | `0.1602 ± 0.0034` |
+| `none` (winner) | `0.6723 ± 0.0159` | `0.1335 ± 0.0025` | `0.6694 ± 0.0179` | `0.1341 ± 0.0025` |
+| `class_weight="balanced"` | `0.6715 ± 0.0158` | `0.1615 ± 0.0034` | `0.6681 ± 0.0168` | `0.1535 ± 0.0028` |
+| `SMOTE` | `0.6715 ± 0.0158` | `0.1602 ± 0.0034` | `0.6590 ± 0.0169` | `0.1404 ± 0.0029` |
 
 No resampling/class weighting (`none`) achieved the highest CV PR-AUC and lowest Brier score, so double correction (`SMOTE` + `class_weight`) was removed.
 
@@ -38,52 +40,64 @@ No resampling/class weighting (`none`) achieved the highest CV PR-AUC and lowest
 Source: `models/ablation_metrics.json`
 
 Comparing `30` features (with `tenure_group`, `charges_per_tenure`, `num_services`, `is_month_to_month`) vs. `23` features (without):
-- **Random Forest**: ROC-AUC `0.8481` vs. `0.8469` (`+0.0012`), PR-AUC `0.6694` vs. `0.6677` (`+0.0017`), Brier `0.1341` vs. `0.1347` (`-0.0006`), Top-decile recall `0.2943` vs. `0.2890` (`+0.0053`). **Engineered features provide only marginal gains within 1 fold standard deviation for Random Forest.**
-- **Logistic Regression**: PR-AUC improves from `0.6596` to `0.6723` (`+0.0127`), as linear models benefit more from explicit non-linear ratios and bins.
+- **Logistic Regression**: PR-AUC `0.6723 ± 0.0159` vs. `0.6596 ± 0.0117` (`+0.0127`, within 1 CV std), ROC-AUC `0.8496` vs. `0.8460` (`+0.0036`), Brier `0.1335` vs. `0.1353` (`-0.0018`).
+- **Random Forest**: PR-AUC `0.6694 ± 0.0179` vs. `0.6677 ± 0.0162` (`+0.0017`), ROC-AUC `0.8481` vs. `0.8469` (`+0.0012`), Brier `0.1341` vs. `0.1347` (`-0.0006`).
+- **Conclusion**: **No material gain** — all improvements from the engineered features fall within one CV standard deviation.
 
 ---
 
-## 3. Probability Calibration & Threshold Assumptions
+## 3. Held-Out Test Set Results (Lead: Lift & Ranking)
+Source: `models/test_metrics.json` and `models/lift.png` (`n_test = 1,407`, `threshold = 0.43`)
 
-### Calibration (5-Fold CV)
+- **Lift & Churn Capture**:
+  - Top `10%` of scored customers capture **`28.61%`** (`0.2861`) of all churners (`2.86x` lift over random).
+  - Top `20%` of scored customers capture **`49.47%`** (`0.4947`) of all churners (`2.47x` lift over random).
+- **Discrimination & Calibration**:
+  - **PR-AUC**: `0.6551`
+  - **ROC-AUC**: `0.8372`
+  - **Brier Score**: `0.1385`
+- **Classification at `threshold = 0.43`**:
+  - **Accuracy**: `0.7939`
+  - **Confusion Matrix**: `[[881, 152], [138, 236]]` (TN=`881`, FP=`152`, FN=`138`, TP=`236`)
+  - **Class `0` (No Churn, support `1,033`)**: Precision `0.8646`, Recall `0.8529`, F1 `0.8587`
+  - **Class `1` (Churn, support `374`)**: Precision `0.6082`, Recall `0.6310`, F1 `0.6194`
+
+---
+
+## 4. Calibration & Explainability
 Source: `models/calibration_metrics.json` and `models/calibration.png`
-- Uncalibrated RF Brier: `0.1341 ± 0.0025`
-- Sigmoid (Platt) Brier: `0.1354 ± 0.0022`
-- **Isotonic Brier (chosen)**: `0.1344 ± 0.0029`
 
-Isotonic calibration outperformed sigmoid calibration and was selected, though the uncalibrated regularized Random Forest was already similarly calibrated.
+- **5-Fold CV Brier Score**:
+  - Uncalibrated Logistic Regression: `0.1335 ± 0.0025`
+  - **Sigmoid (Platt) calibration (kept)**: `0.1334 ± 0.0024`
+  - Isotonic calibration: `0.1335 ± 0.0027`
+- Because sigmoid calibration improved CV Brier (`0.1335 -> 0.1334`), the `CalibratedClassifierCV(method="sigmoid", cv=5)` wrapper was retained.
+- **SHAP Explainability**: `shap.LinearExplainer` explains the **base Logistic Regression model** in log-odds space (averaged across the calibrated folds' base estimators), prior to the sigmoid calibration wrapper.
 
-### Threshold Optimization (ASSUMPTIONS)
-Source: `models/threshold_metrics.json` and `config.yaml`
+---
 
-The decision threshold (`0.17`) was chosen to maximize expected profit on 5-fold CV out-of-fold predictions under the following **ASSUMPTIONS** (illustrative parameters, not empirical facts):
+## 5. Threshold & Save-Rate Sensitivity (ASSUMPTIONS)
+Source: `models/threshold_metrics.json`, `models/profit_sensitivity.png`, and `config.yaml`
+
+The decision threshold is selected on 5-fold CV out-of-fold predictions using illustrative **ASSUMPTIONS** (not empirical facts):
 - `retention_offer_cost`: `$50.00`
 - `retained_customer_value`: `$300.00`
-- Chosen threshold: `0.17` (CV precision `0.4651`, CV recall `0.8836`, CV F1 `0.6112 ± 0.0129`, expected CV profit `$254,850.00`)
-- Risk bands in `config.yaml`: `Low < 0.17`, `0.17 <= Medium < 0.50`, `High >= 0.50`
+- `save_rate` (default in `config.yaml`): `0.40`
+- Formula: `expected_profit = TP * (save_rate * retained_customer_value - offer_cost) - FP * offer_cost`
+
+| `save_rate` (Assumption) | Chosen Threshold | Contact Rate (% Flagged) | Expected CV Profit |
+| :---: | :---: | :---: | :---: |
+| `0.2` | `0.77` | `4.57%` (`0.0457`) | `$530.00` |
+| `0.4` (default) | `0.43` | `25.90%` (`0.2590`) | `$37,070.00` |
+| `0.6` | `0.26` | `41.24%` (`0.4124`) | `$101,980.00` |
+
+Risk bands in `config.yaml`: `Low < 0.26`, `0.26 <= Medium < 0.43`, `High >= 0.43`.
 
 ---
 
-## 4. Held-Out Test Set Results
-Source: `models/test_metrics.json` and `models/lift.png` (`n_test = 1,407`, `threshold = 0.17`)
-
-- **ROC-AUC**: `0.8385`
-- **PR-AUC**: `0.6455`
-- **Brier Score**: `0.1386`
-- **Accuracy**: `0.6802`
-- **Confusion Matrix**: `[[630, 403], [47, 327]]` (TN=`630`, FP=`403`, FN=`47`, TP=`327`)
-- **Per-class metrics**:
-  - `0` (No Churn, support `1,033`): Precision `0.9306`, Recall `0.6099`, F1 `0.7368`
-  - `1` (Churn, support `374`): Precision `0.4479`, Recall `0.8743`, F1 `0.5924`
-- **Ranking / Lift**:
-  - Top `10%` of scored customers capture **`27.54%`** (`0.2754`) of all churners
-  - Top `20%` of scored customers capture **`49.20%`** (`0.4920`) of all churners
-
----
-
-## 5. Explicit Limitations
-1. **Single public dataset**: Trained and evaluated solely on the static IBM Telco sample dataset (`7,032` rows); generalization to other telecom operators or time periods is untested.
+## 6. Explicit Limitations
+1. **Single public IBM sample dataset**: Trained and evaluated solely on the static IBM Telco sample dataset (`7,032` rows); generalization to other operators or time periods is untested.
 2. **No temporal split**: The dataset has no timestamps, so evaluation uses a random stratified split rather than an out-of-time split.
-3. **No real-world business validation**: `retention_offer_cost` (`$50`) and `retained_customer_value` (`$300`) are unvalidated assumptions, and the profit formula assumes 100% offer acceptance among true positives.
-4. **SHAP is not causal**: SHAP attributions reflect feature associations with the model's predictions, not causal drivers of churn; UI action items are heuristic suggestions.
-5. **Correlated features**: `tenure`, `TotalCharges`, and `charges_per_tenure` are strongly collinear, causing tree SHAP to split attribution across them rather than isolating a single feature's full effect.
+3. **No real-world business validation**: `retention_offer_cost` (`$50`), `retained_customer_value` (`$300`), and `save_rate` (`0.2–0.6`) are unvalidated assumptions.
+4. **SHAP is not causal**: SHAP attributions reflect linear log-odds associations in the base model, not causal drivers of churn; UI action items are heuristic suggestions.
+5. **Correlated features**: `tenure`, `TotalCharges`, and `charges_per_tenure` are strongly collinear, causing linear regression weights and SHAP values to split across them rather than isolating a single feature's full effect.
