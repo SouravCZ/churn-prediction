@@ -1,60 +1,46 @@
+import json
+from pathlib import Path
+import sys
+
 import joblib
-import pandas as pd
+from sklearn.calibration import CalibratedClassifierCV
 from sklearn.ensemble import RandomForestClassifier
-from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import classification_report, confusion_matrix, roc_auc_score
-from sklearn.model_selection import train_test_split
-from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import StandardScaler
+
+ROOT_DIR = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT_DIR / "src"))
+
+from evaluate import get_train_test_split
 
 
-def load_data(path):
-    df = pd.read_csv(path)
-    X = df.drop(columns=["Churn"])
-    y = df["Churn"]
-    return X, y
-
-
-def train_model(X, y):
-    X_train, X_test, y_train, y_test = train_test_split(
-        X, y, test_size=0.2, random_state=42, stratify=y
-    )
-
-    # No resampling/class_weight: 'none' won CV PR-AUC over class_weight and SMOTE
-    lr = Pipeline(
-        [
-            ("scaler", StandardScaler()),
-            ("clf", LogisticRegression(max_iter=1000, random_state=42)),
-        ]
-    )
-    lr.fit(X_train, y_train)
-
-    rf = RandomForestClassifier(
+def build_final_model() -> CalibratedClassifierCV:
+    """Build the final isotonic-calibrated regularized Random Forest model."""
+    base_rf = RandomForestClassifier(
         n_estimators=100,
         max_depth=10,
         min_samples_leaf=10,
         random_state=42,
+        n_jobs=-1,
     )
-    rf.fit(X_train, y_train)
+    return CalibratedClassifierCV(estimator=base_rf, method="isotonic", cv=5)
 
-    return lr, rf, X_test, y_test
 
-def evaluate(model, X_test, y_test, name):
-    y_pred = model.predict(X_test)
-    y_prob = model.predict_proba(X_test)[:, 1]
-    print(f"\n--- {name} ---")
-    print(classification_report(y_test, y_pred))
-    print(f"ROC-AUC: {roc_auc_score(y_test, y_prob):.4f}")
-    print("Confusion Matrix:")
-    print(confusion_matrix(y_test, y_pred))
+def train_and_save(compress: int = 3) -> Path:
+    """Train the final calibrated model on the 80% training split and save it."""
+    X_train, _, y_train, _ = get_train_test_split(use_engineered=True)
+    model = build_final_model()
+    model.fit(X_train, y_train)
 
-if __name__ == '__main__':
-    X, y = load_data('../data/featured_churn.csv')
-    lr, rf, X_test, y_test = train_model(X, y)
+    model_path = ROOT_DIR / "models" / "rf_model.pkl"
+    joblib.dump(model, model_path, compress=compress)
 
-    evaluate(lr, X_test, y_test, "Logistic Regression")
-    evaluate(rf, X_test, y_test, "Random Forest")
+    cols_path = ROOT_DIR / "models" / "feature_cols.json"
+    cols_path.write_text(
+        json.dumps(list(X_train.columns), indent=2), encoding="utf-8"
+    )
+    return model_path
 
-    # Save the Random Forest model
-    joblib.dump(rf, '../models/rf_model.pkl')
-    print("\nModel saved to ../models/rf_model.pkl")
+
+if __name__ == "__main__":
+    path = train_and_save(compress=3)
+    size_mb = path.stat().st_size / (1024 * 1024)
+    print(f"Saved calibrated model to {path} ({size_mb:.2f} MB)")
