@@ -103,6 +103,8 @@
     .risk-badge::before{content:"";width:7px;height:7px;border-radius:50%}
     .risk-badge.high{color:#fecdd3;background:rgba(225,29,72,.22)}
     .risk-badge.high::before{background:#fb7185}
+    .risk-badge.medium{color:#fde68a;background:rgba(217,119,6,.22)}
+    .risk-badge.medium::before{background:#fbbf24}
     .risk-badge.low{color:#a7f3d0;background:rgba(5,150,105,.22)}
     .risk-badge.low::before{background:#34d399}
     .risk-badge.wait{color:#cbd5e1;background:rgba(148,163,184,.16)}
@@ -288,7 +290,7 @@
 
         <article class="card suggestion-card">
           <div class="card-heading">
-            <div><h2>Recommended actions</h2><p>Suggested next steps informed by the model.</p></div>
+            <div><h2>Recommended actions</h2><p>Heuristic suggestions based on SHAP associations, not causal.</p></div>
           </div>
           <ul id="suggestions" class="suggestions">
             <li class="empty">Submit a customer profile to receive tailored retention suggestions.</li>
@@ -381,7 +383,8 @@
       document.querySelector('#risk-text').innerHTML = `<strong>Risk classification · ${out.churn_risk}</strong>`;
       const riskText2 = document.querySelector('#risk-text-2');
       riskText2.textContent = `${out.churn_risk} risk`;
-      riskText2.style.color = level === 'high' ? 'var(--danger)' : 'var(--success)';
+      riskText2.style.color =
+        level === 'high' ? 'var(--danger)' : level === 'medium' ? 'var(--warning)' : 'var(--success)';
 
       document.querySelector('#factor-count').textContent = `${out.top_reasons.length} factors`;
 
