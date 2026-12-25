@@ -1,5 +1,5 @@
-from pathlib import Path
 import sys
+from pathlib import Path
 
 import joblib
 import matplotlib.pyplot as plt

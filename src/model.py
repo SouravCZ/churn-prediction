@@ -1,6 +1,6 @@
 import json
-from pathlib import Path
 import sys
+from pathlib import Path
 
 import joblib
 from sklearn.calibration import CalibratedClassifierCV

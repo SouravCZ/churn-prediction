@@ -1,11 +1,11 @@
 import json
-from pathlib import Path
 import sys
+from pathlib import Path
 
-from imblearn.over_sampling import SMOTE
-from imblearn.pipeline import Pipeline as ImbPipeline
 import numpy as np
 import pandas as pd
+from imblearn.over_sampling import SMOTE
+from imblearn.pipeline import Pipeline as ImbPipeline
 from sklearn.dummy import DummyClassifier
 from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
@@ -151,7 +151,7 @@ def run_cv_comparison() -> dict:
     X_train, _, y_train, _ = get_train_test_split(use_engineered=True)
 
     results = {
-        "n_train": int(len(X_train)),
+        "n_train": len(X_train),
         "n_splits": N_SPLITS,
         "threshold": 0.5,
         "models": {},
@@ -538,7 +538,7 @@ def run_final_test() -> dict:
     plt.close(fig)
 
     out = {
-        "n_test": int(len(y_test)),
+        "n_test": len(y_test),
         "threshold": threshold,
         "roc_auc": round(float(roc_auc_score(y_true, y_prob)), 4),
         "pr_auc": round(float(average_precision_score(y_true, y_prob)), 4),
