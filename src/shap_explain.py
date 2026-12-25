@@ -13,29 +13,33 @@ sys.path.insert(0, str(ROOT_DIR / "src"))
 from evaluate import prepare_dataset
 
 """
-Note on correlated features and SHAP attribution:
-`tenure`, `TotalCharges` (~ tenure * MonthlyCharges), and `charges_per_tenure`
-(`MonthlyCharges / (tenure + 1)`) are strongly correlated. In linear models,
-collinearity splits regression weights across correlated predictors (and can
-even flip individual signs depending on regularization), so individual SHAP
-values from `shap.LinearExplainer` reflect association in log-odds space and
-should not be interpreted as independent causal effects.
+Note on calibration and correlated features:
+1. Calibration wrapper: `models/churn_model.pkl` wraps scaled Logistic Regression
+   in `CalibratedClassifierCV(method="sigmoid", cv=5)`. SHAP (`LinearExplainer`)
+   explains the base Logistic Regression model in log-odds space (averaged across
+   the calibrated folds' base estimators), prior to the sigmoid calibration layer.
+2. Correlated features: `tenure`, `TotalCharges` (~ tenure * MonthlyCharges), and
+   `charges_per_tenure` (`MonthlyCharges / (tenure + 1)`) are strongly correlated.
+   In linear models, collinearity splits regression weights across correlated
+   predictors, so individual SHAP values reflect association in log-odds space
+   and should not be interpreted as independent causal effects.
 """
 
 
-def build_explainer(model, background_scaled: np.ndarray) -> shap.LinearExplainer:
-    """Build a LinearExplainer for the logistic regression classifier."""
-    clf = model.named_steps["clf"]
-    return shap.LinearExplainer(clf, background_scaled)
+def _get_base_pipelines(model) -> list:
+    if hasattr(model, "calibrated_classifiers_"):
+        return [cc.estimator for cc in model.calibrated_classifiers_]
+    return [model]
 
 
-def compute_shap_values(
-    explainer: shap.LinearExplainer, model, X: pd.DataFrame
-) -> np.ndarray:
-    """Compute SHAP values in log-odds space for scaled features."""
-    X_scaled = model.named_steps["scaler"].transform(X)
-    values = explainer.shap_values(X_scaled)
-    return np.asarray(values, dtype=float)
+def compute_shap_values(model, background_scaled: np.ndarray, X: pd.DataFrame) -> np.ndarray:
+    """Compute base-model SHAP values in log-odds space (averaged across CV folds)."""
+    fold_shap = []
+    for pipe in _get_base_pipelines(model):
+        explainer = shap.LinearExplainer(pipe.named_steps["clf"], background_scaled)
+        X_scaled = pipe.named_steps["scaler"].transform(X)
+        fold_shap.append(np.asarray(explainer.shap_values(X_scaled), dtype=float))
+    return np.mean(fold_shap, axis=0)
 
 
 def plot_summary(shap_values: np.ndarray, X: pd.DataFrame, out_path: Path) -> None:
@@ -60,8 +64,7 @@ if __name__ == "__main__":
     background_scaled = np.load(ROOT_DIR / "models" / "shap_background.npy")
     X, _ = prepare_dataset(use_engineered=True)
 
-    explainer = build_explainer(model, background_scaled)
-    shap_values = compute_shap_values(explainer, model, X)
+    shap_values = compute_shap_values(model, background_scaled, X)
 
     out_path = ROOT_DIR / "models" / "shap_summary.png"
     plot_summary(shap_values, X, out_path)

@@ -309,19 +309,19 @@ def run_feature_ablation() -> dict:
 
 
 def run_calibration() -> dict:
-    """Compare uncalibrated vs sigmoid vs isotonic CalibratedClassifierCV on CV."""
+    """Compare uncalibrated vs sigmoid vs isotonic CalibratedClassifierCV on LR."""
     import matplotlib.pyplot as plt
     from sklearn.calibration import CalibratedClassifierCV, calibration_curve
+    from sklearn.pipeline import Pipeline
 
     X_train, _, y_train, _ = get_train_test_split(use_engineered=True)
 
     def make_base():
-        return RandomForestClassifier(
-            n_estimators=100,
-            max_depth=10,
-            min_samples_leaf=10,
-            random_state=RANDOM_STATE,
-            n_jobs=-1,
+        return Pipeline(
+            [
+                ("scaler", StandardScaler()),
+                ("clf", LogisticRegression(max_iter=1000, random_state=RANDOM_STATE)),
+            ]
         )
 
     candidates = {
@@ -334,7 +334,7 @@ def run_calibration() -> dict:
         ),
     }
 
-    results = {"methods": {}, "chosen_method": None}
+    results = {"methods": {}, "chosen_method": None, "use_calibration_wrapper": False}
     oof_map = {}
 
     for name, fn in candidates.items():
@@ -342,16 +342,20 @@ def run_calibration() -> dict:
         results["methods"][name] = res["summary"]
         oof_map[name] = res["oof_probs"]
 
-    results["chosen_method"] = min(
+    best_cal = min(
         ["sigmoid", "isotonic"],
         key=lambda m: results["methods"][m]["brier"]["mean"],
     )
+    uncal_brier = results["methods"]["uncalibrated"]["brier"]["mean"]
+    cal_brier = results["methods"][best_cal]["brier"]["mean"]
+    results["chosen_method"] = best_cal if cal_brier < uncal_brier else "uncalibrated"
+    results["use_calibration_wrapper"] = bool(cal_brier < uncal_brier)
 
     # Save reliability curve
     fig, ax = plt.subplots(figsize=(6.5, 5.5))
     ax.plot([0, 1], [0, 1], "k--", label="Perfectly calibrated")
     for name, label in [
-        ("uncalibrated", "Uncalibrated RF"),
+        ("uncalibrated", "Uncalibrated LR"),
         ("sigmoid", "Sigmoid (Platt)"),
         ("isotonic", "Isotonic"),
     ]:

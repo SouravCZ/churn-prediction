@@ -32,7 +32,15 @@ HIGH_MIN = float(RISK_BANDS.get("high_min", 0.5))
 MODEL_PATH = ROOT_DIR / CONFIG.get("model", {}).get("path", "models/churn_model.pkl")
 model = joblib.load(MODEL_PATH)
 BACKGROUND_SCALED = np.load(ROOT_DIR / "models" / "shap_background.npy")
-EXPLAINER = shap.LinearExplainer(model.named_steps["clf"], BACKGROUND_SCALED)
+BASE_PIPELINES = (
+    [cc.estimator for cc in model.calibrated_classifiers_]
+    if hasattr(model, "calibrated_classifiers_")
+    else [model]
+)
+EXPLAINERS = [
+    (pipe, shap.LinearExplainer(pipe.named_steps["clf"], BACKGROUND_SCALED))
+    for pipe in BASE_PIPELINES
+]
 
 FEATURE_COLS = json.loads(
     (ROOT_DIR / "models" / "feature_cols.json").read_text(encoding="utf-8")
@@ -67,9 +75,12 @@ REQUIRED_FIELDS = {"SeniorCitizen", "tenure", "MonthlyCharges", "TotalCharges"} 
 
 
 def get_shap_values(features: pd.DataFrame) -> np.ndarray:
-    """Compute log-odds SHAP values for a single-row DataFrame."""
-    scaled = model.named_steps["scaler"].transform(features)
-    return np.asarray(EXPLAINER.shap_values(scaled), dtype=float)[0]
+    """Compute base-model log-odds SHAP values for a single-row DataFrame."""
+    fold_shap = [
+        np.asarray(exp.shap_values(pipe.named_steps["scaler"].transform(features)), dtype=float)[0]
+        for pipe, exp in EXPLAINERS
+    ]
+    return np.mean(fold_shap, axis=0)
 
 
 def classify_risk_band(probability: float) -> str:

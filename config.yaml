@@ -1,7 +1,7 @@
 model:
-  name: LogisticRegression
-  display_name: Logistic regression model
-  detail: Scaled linear model · 5 SHAP drivers
+  name: CalibratedClassifierCV(LogisticRegression, sigmoid)
+  display_name: Calibrated Logistic Regression
+  detail: Sigmoid-calibrated · 5 SHAP drivers
   path: models/churn_model.pkl
 
 # ASSUMPTIONS: Illustrative business parameters used only for threshold selection.
