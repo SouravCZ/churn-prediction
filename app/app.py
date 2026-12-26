@@ -24,8 +24,8 @@ with open(ROOT_DIR / "config.yaml", encoding="utf-8") as config_file:
     CONFIG = yaml.safe_load(config_file)
 
 THRESHOLD_CFG = CONFIG.get("threshold", {})
-DECISION_THRESHOLD = float(THRESHOLD_CFG.get("decision_threshold", 0.5))
-RISK_BANDS = THRESHOLD_CFG.get("risk_bands", {"low_max": 0.17, "high_min": 0.5})
+DECISION_THRESHOLD = float(THRESHOLD_CFG.get("decision_threshold", 0.43))
+RISK_BANDS = THRESHOLD_CFG.get("risk_bands", {"low_max": 0.26, "high_min": 0.43})
 LOW_MAX = float(RISK_BANDS.get("low_max", DECISION_THRESHOLD))
 HIGH_MIN = float(RISK_BANDS.get("high_min", 0.5))
 

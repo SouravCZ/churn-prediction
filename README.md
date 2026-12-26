@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/SouravCZ/churn-prediction/actions/workflows/ci.yml/badge.svg)](https://github.com/SouravCZ/churn-prediction/actions/workflows/ci.yml)
 
-**RetainIQ** is an end-to-end telecom customer churn prediction and explainability web application built with scikit-learn, SHAP, and Flask. It outputs **isotonic-calibrated churn probabilities**, **Low / Medium / High risk bands** driven by a cost-based decision threshold in `config.yaml`, and **per-customer top-5 SHAP feature attributions**.
+**RetainIQ** is an end-to-end telecom customer churn prediction and explainability web application built with scikit-learn, SHAP, and Flask. It outputs **sigmoid-calibrated churn probabilities**, **Low / Medium / High risk bands** driven by a cost-based decision threshold in `config.yaml`, and **per-customer top-5 SHAP feature attributions**.
 
 > **Live Demo:** _[Add live Render deployment URL here]_
 
