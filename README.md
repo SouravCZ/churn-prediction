@@ -6,6 +6,8 @@
 
 > **Live Demo:** _[Add live Render deployment URL here]_
 
+![RetainIQ Dashboard](docs/dashboard.png)
+
 ---
 
 ## Architecture
