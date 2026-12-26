@@ -7,7 +7,7 @@
   - Raw rows: `7,043`
   - Cleaned rows: `7,032` (`11` rows with blank `TotalCharges` dropped)
   - Target distribution: `5,163` non-churn (`73.42%`), `1,869` churn (`26.58%`)
-- **Data split**: `80%` stratified training (`5,625` rows) / `20%` held-out stratified test (`1,407` rows: `1,033` non-churn, `374` churn; `random_state=42`). The test set remained untouched until final evaluation.
+- **Data split**: `80%` stratified training (`5,625` rows) / `20%` held-out stratified test (`1,407` rows: `1,033` non-churn, `374` churn; `random_state=42`). Model family, imbalance strategy, and decision threshold were selected exclusively via 5-fold CV on the `80%` training split; the held-out test set is used for final reporting (it was also evaluated for an earlier Random Forest candidate version before switching to Logistic Regression).
 
 ---
 
