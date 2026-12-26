@@ -26,7 +26,7 @@ def build_base_model() -> Pipeline:
 
 
 def build_final_model() -> CalibratedClassifierCV:
-    """Wrap base Logistic Regression in sigmoid CalibratedClassifierCV (improves CV Brier 0.1335 -> 0.1334)."""
+    """Wrap base Logistic Regression in sigmoid CalibratedClassifierCV (CV Brier within noise: 0.1334 vs 0.1335)."""
     return CalibratedClassifierCV(estimator=build_base_model(), method="sigmoid", cv=5)
 
 

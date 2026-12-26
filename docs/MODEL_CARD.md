@@ -69,9 +69,9 @@ Source: `models/calibration_metrics.json` and `models/calibration.png`
 
 - **5-Fold CV Brier Score**:
   - Uncalibrated Logistic Regression: `0.1335 ± 0.0025`
-  - **Sigmoid (Platt) calibration (kept)**: `0.1334 ± 0.0024`
+  - **Sigmoid (Platt) calibration**: `0.1334 ± 0.0024`
   - Isotonic calibration: `0.1335 ± 0.0027`
-- Because sigmoid calibration improved CV Brier (`0.1335 -> 0.1334`), the `CalibratedClassifierCV(method="sigmoid", cv=5)` wrapper was retained.
+- The difference between sigmoid calibration (`0.1334 ± 0.0024`) and uncalibrated Logistic Regression (`0.1335 ± 0.0025`) is within 5-fold CV noise (not a meaningful Brier improvement); the `CalibratedClassifierCV(method="sigmoid", cv=5)` wrapper is retained as a lightweight post-hoc probability layer.
 - **SHAP Explainability**: `shap.LinearExplainer` explains the **base Logistic Regression model** in log-odds space (averaged across the calibrated folds' base estimators), prior to the sigmoid calibration wrapper.
 
 ---

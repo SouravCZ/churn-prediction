@@ -64,7 +64,7 @@ See `notebooks/02_modeling.ipynb` for an executed notebook reproducing the CV co
 | Artifact | Description |
 | :--- | :--- |
 | `models/shap_summary.png` | Global SHAP beeswarm summary for the final model |
-| `models/calibration.png` | Reliability curve (uncalibrated vs. sigmoid vs. isotonic) |
+| `models/calibration.png` | Reliability curve (uncalibrated vs. sigmoid vs. isotonic; Brier difference is within CV noise) |
 | `models/pr_curve.png` | Precision-recall curve with profit-optimal threshold (`0.43` at `save_rate=0.4`) |
 | `models/profit_sensitivity.png` | Expected CV profit vs. threshold across `save_rate` (`0.2`, `0.4`, `0.6`) |
 | `models/lift.png` | Cumulative gains / lift chart on the held-out test set |
